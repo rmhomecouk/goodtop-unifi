@@ -25,6 +25,7 @@ def crc16(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--images', action='store_true')
+    parser.add_argument('--revision', help='Verify archived images from this committed revision rather than HEAD')
     args = parser.parse_args()
     config = (ROOT/'configs/our-switches.txt').read_bytes()
     assert config.endswith(b'\n') and b'\r' not in config
@@ -75,7 +76,7 @@ def main():
     print('PASS: targets, non-PoE hardware, complete shared VLAN/PVID/name/NTP configuration')
     if not args.images:
         return
-    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    revision = subprocess.check_output(['git', 'rev-parse', '--verify', (args.revision or 'HEAD')+'^{commit}'], cwd=ROOT, text=True).strip()
     assert not subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=ROOT), 'Commit source before final builds'
     version = re.search(r'^GT_VERSION = (.+)$', (ROOT/'Makefile').read_text(), re.M).group(1)
     results = []

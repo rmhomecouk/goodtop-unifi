@@ -1,7 +1,9 @@
 # Our Keeplink and DOTX GoodTop firmware
 
-Build-only preparation for two non-PoE RTL8373 switches. No live deployment is
-authorized by these instructions or by successful builds/tests.
+Build/config reference for two non-PoE RTL8373 switches. Read the
+[current handover](handover-2026-12-01.md): the owner reports DOTX/SW-MARCO working
+in UniFi; Keeplink adoption is unverified and investigation was stopped at the
+owner's request. No live deployment is authorized by these instructions/tests.
 
 | Hardware target | PCB | UniFi personality |
 |---|---|---|
@@ -32,8 +34,10 @@ off` before any later upload. Do not forget/reset/adopt or delete controller
 records as a side effect. Old controller plans may override the shared startup
 after activation; reconcile ownership deliberately.
 
-The current installed production revision is native RTLPlayground `62c4a6e` on
-both switches, not this build. Original MACs are Keeplink `78:d8:00:32:3e:d3` and
+The last independently verified pre-GoodTop production revision was native
+RTLPlayground `62c4a6e` on both switches. DOTX's newer GoodTop adoption/provisioning
+is owner-confirmed; exact installed revision was not read back in this session.
+Original MACs are Keeplink `78:d8:00:32:3e:d3` and
 DOTX `06:0a:03:47:af:18`. Preserve their identity and existing VLAN management path.
 
 ## Build and checks
@@ -55,10 +59,12 @@ gmake -C unifi/test
 Final image verification checks source revision, exact board/model marker, image
 size/CRC, embedded configuration, non-PoE compiler flags and linker memory use.
 Manifest: `output/our-switches-manifest.json`; binaries/maps remain gitignored.
+For retained images after documentation commits, verify the pinned build source
+with `python3 tools/check_our_switches.py --images --revision abe89f0`.
 Structural checks are not execution of the native config parser. Host tests are
 not live controller/hardware acceptance; stack reservation is not measured stack
-high-water. No cold boot, forwarding, VLAN throughput, UI rates or adoption pass
-is implied for these uninstalled images.
+high-water. No cold boot, forwarding, VLAN throughput, UI rates or independent
+adoption pass is implied by these checks; owner observations are recorded separately.
 
 Keep `main` tracking Perkka2/goodtop-unifi; custom changes belong on
 `custom/keeplink-dotx`. Preserve upstream behavior rather than silently porting

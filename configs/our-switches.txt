@@ -1,0 +1,35 @@
+ip dhcp
+lldp on
+ntp server 0.ubnt.pool.ntp.org
+ntp interval 60
+ntp timezone +00:00
+ntp dst eu
+ntp on
+port 9 name 10GBUPLINK
+vlan 1 1t 9
+vlan 22 1t 9t
+vlan 101 1t 9t
+vlan 102 1t 9t
+vlan 103 1t 9t
+vlan 201 1 9t
+vlan 202 1t 9t
+vlan 203 1t 2 3 4 5 6 7 8 9t
+vlan 204 1t 9t
+vlan 205 1t 9t
+vlan 206 1t 9t
+vlan 207 1t 9t
+pvid 1 201
+pvid 2 203
+pvid 3 203
+pvid 4 203
+port 4 name YFAP-OFFICE
+pvid 5 203
+pvid 6 203
+pvid 7 203
+pvid 8 203
+pvid 9 1
+port 1 name PVE3
+port 2 name DESK
+port 3 name MARCO
+stp off
+unifi off

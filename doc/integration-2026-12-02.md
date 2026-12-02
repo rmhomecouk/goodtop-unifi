@@ -1,9 +1,10 @@
 # GoodTop v1.6.0 integration candidate — 2026-12-02
 
-**Integrated and tested; not flashed or promoted to production.** User authorized
-upstream integration/testing on a separate branch, not live switch deployment.
-See [current device handover](handover-2026-12-01.md) for owner-confirmed DOTX
-SW-MARCO functionality and the stopped/unverified Keeplink adoption check.
+**Build/test phase record:** integration was initially uninstalled. The owner
+subsequently confirmed updating both devices and requested merging the branch.
+It is now merged into `custom/keeplink-dotx`; see the
+[current deployment record](deployment-2026-12-02.md). Build-time statements below
+remain historical; no independent post-update hardware/controller check is claimed.
 
 ## Source and changes
 
@@ -84,7 +85,7 @@ Logs in sibling `reports/`: `goodtop-integration-20261202-build-final.log`,
 `goodtop-integration-20261202-unifi-tests-final.log`,
 `goodtop-integration-20261202-base-tests-final.log`.
 
-## Remaining deployment gate
+## Deployment gate at build time — historical
 
 Do not flash automatically. Obtain a separate device-specific authorization,
 confirm current identity/version/controller profiles and preserved adoption/store

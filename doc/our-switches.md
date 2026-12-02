@@ -1,13 +1,13 @@
 # Our Keeplink and DOTX GoodTop firmware
 
 Build/config reference for two non-PoE RTL8373 switches. Read the
-[current handover](handover-2026-12-01.md): the owner reports DOTX/SW-MARCO working
-in UniFi; Keeplink adoption is unverified and investigation was stopped at the
-owner's request. No live deployment is authorized by these instructions/tests.
+[current deployment handover](deployment-2026-12-02.md): the owner confirms both
+devices updated to the supplied v1.6.0/26900b1 images. DOTX is SW-MARCO. No new
+independent version/adoption/profile readback is claimed; docs authorize no live changes.
 
-The [2026-12-02 integration candidate](integration-2026-12-02.md) includes
-upstream v1.6.0, passing host regressions and newly built images. It is isolated
-on `integration/goodtop-20261202`, not promoted to the custom branch or deployed.
+The [2026-12-02 integration record](integration-2026-12-02.md) covers upstream
+v1.6.0 and passing host regressions. Integration is now merged into
+`custom/keeplink-dotx`; documentation commits do not re-version installed images.
 
 | Hardware target | PCB | UniFi personality |
 |---|---|---|
@@ -33,14 +33,15 @@ Keeplink can still have records from its earlier GoodTop adoption; DOTX's prior
 Pico adoption was held on Pico flash, not equivalent native agent records.
 Never assume either switch's existing agent sectors are blank or safe to erase.
 Back up fresh startup, identity and full chip when available; verify sectors and
-store-format compatibility, and explicitly save/read back commissioning `unifi
-off` before any later upload. Do not forget/reset/adopt or delete controller
+store-format compatibility. For an already adopted switch preserve saved `unifi
+on` and its records; `unifi off` is only for separately authorized commissioning,
+not a required step before an ordinary update. Do not forget/reset/adopt or delete controller
 records as a side effect. Old controller plans may override the shared startup
 after activation; reconcile ownership deliberately.
 
 The last independently verified pre-GoodTop production revision was native
-RTLPlayground `62c4a6e` on both switches. DOTX's newer GoodTop adoption/provisioning
-is owner-confirmed; exact installed revision was not read back in this session.
+RTLPlayground `62c4a6e` on both switches. The latest v1.6.0/26900b1 update on both
+is owner-confirmed; no new independent version/profile readback was performed.
 Original MACs are Keeplink `78:d8:00:32:3e:d3` and
 DOTX `06:0a:03:47:af:18`. Preserve their identity and existing VLAN management path.
 
@@ -64,7 +65,8 @@ Final image verification checks source revision, exact board/model marker, image
 size/CRC, embedded configuration, non-PoE compiler flags and linker memory use.
 Manifest: `output/our-switches-manifest.json`; binaries/maps remain gitignored.
 For retained images after documentation commits, verify the pinned build source
-with `python3 tools/check_our_switches.py --images --revision abe89f0`.
+with `python3 tools/check_our_switches.py --images --revision 26900b1`.
+The older `abe89f0` bundle is retained separately as historical output.
 Structural checks are not execution of the native config parser. Host tests are
 not live controller/hardware acceptance; stack reservation is not measured stack
 high-water. No cold boot, forwarding, VLAN throughput, UI rates or independent

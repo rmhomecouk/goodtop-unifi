@@ -20,6 +20,11 @@ ifeq ($(findstring clang,$(shell $(CC) --version 2>/dev/null)),)
 CFLAGS  += -Wno-builtin-declaration-mismatch
 endif
 LDFLAGS  = -fsanitize=address,undefined
+ifeq ($(shell uname -s),Darwin)
+GC_SECTIONS = -Wl,-dead_strip
+else
+GC_SECTIONS = -Wl,--gc-sections
+endif
 
 BUILDDIR = build
 
@@ -37,7 +42,9 @@ TESTS = $(BUILDDIR)/test_cmd_editor \
         $(BUILDDIR)/test_nic_rx \
         $(BUILDDIR)/test_lacp \
         $(BUILDDIR)/test_igmp \
-        $(BUILDDIR)/test_lldp
+        $(BUILDDIR)/test_lldp \
+        $(BUILDDIR)/test_machine_keeplink \
+        $(BUILDDIR)/test_machine_dotx
 
 # The table tests link the register mock and one environment file; stub/
 # stands in for the two headers a firmware build generates.
@@ -74,7 +81,7 @@ $(BUILDDIR)/test_timer: test_timer.c support.c $(SRCROOT)/cmd_editor.c $(SRCROOT
 # Exercise the production RX ring reader; only the hardware DMA edge is mocked.
 # Discard unused TX functions so this RX fixture needs no TX register mocks.
 $(BUILDDIR)/test_nic_rx: test_nic_rx.c $(SRCROOT)/rtl837x_nic.c $(SRCROOT)/rtl837x_nic.h | $(BUILDDIR)
-	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections $(filter %.c,$^) -o $@ $(LDFLAGS) -Wl,--gc-sections
+	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections $(filter %.c,$^) -o $@ $(LDFLAGS) $(GC_SECTIONS)
 
 $(BUILDDIR)/test_page_json: test_page_json.c $(TABLE_ENV) hw_mock.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@ $(LDFLAGS)
@@ -95,6 +102,13 @@ $(BUILDDIR)/test_httpd_tx: test_httpd_tx.c $(SRCROOT)/httpd/httpd.c $(SRCROOT)/u
 	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@ $(LDFLAGS)
 # the login sessions httpd.c calls into
 $(BUILDDIR)/test_httpd_tx: $(SRCROOT)/sessions.c
+
+# Compile actual board definitions and production mapping helpers, not fake_hw.
+$(BUILDDIR)/test_machine_keeplink: test_machine_native.c $(SRCROOT)/machine.c $(SRCROOT)/machine/pcb/2M_PCB23_V3_1.c | $(BUILDDIR)
+	$(CC) $(CFLAGS) -I$(SRCROOT)/machine -DFRIENDLY_NAME='"Keeplink"' -DTEST_KEEPLINK=1 -DUF_SHAPE_FLEX8 $(filter %.c,$^) -o $@ $(LDFLAGS)
+
+$(BUILDDIR)/test_machine_dotx: test_machine_native.c $(SRCROOT)/machine.c $(SRCROOT)/machine/pcb/PCB_SWTG118AS_V1_0_11430.c | $(BUILDDIR)
+	$(CC) $(CFLAGS) -I$(SRCROOT)/machine -DFRIENDLY_NAME='"DOTX"' -DUF_SHAPE_FLEX8 $(filter %.c,$^) -o $@ $(LDFLAGS)
 
 # CPU VLAN initialization with full and reduced user-port ranges.
 $(BUILDDIR)/test_cpu_vlan_restricted: CFLAGS += -DMACHINE_MAX_PORT=7

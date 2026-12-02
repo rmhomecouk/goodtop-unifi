@@ -73,12 +73,19 @@ def main():
         assert '#define MACHINE_CHIPSET RTL8373' in source
         assert 'MACHINE_POE_CHIP' not in source
         assert '.log_to_phys_port = {1, 2, 3, 4, 5, 6, 7, 8, 9}' in source
+        if 'sds_settings' in source:
+            assert '#define MACHINE_UNIFI_MODEL USWED36' in source
+            reset = 'GPIO30_ACL_BIT3_EN' if target.startswith('KEEPLINK') else 'GPIO_NA'
+            assert f'.sds_settings[0] = EPHY_RTL8224({reset})' in source
+            assert '.sds_settings[1].usage = SDS_SFP' in source
     print('PASS: targets, non-PoE hardware, complete shared VLAN/PVID/name/NTP configuration')
     if not args.images:
         return
     revision = subprocess.check_output(['git', 'rev-parse', '--verify', (args.revision or 'HEAD')+'^{commit}'], cwd=ROOT, text=True).strip()
     assert not subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=ROOT), 'Commit source before final builds'
-    version = re.search(r'^GT_VERSION = (.+)$', (ROOT/'Makefile').read_text(), re.M).group(1)
+    makefile = subprocess.check_output(['git', 'show', f'{revision}:Makefile'], cwd=ROOT, text=True)
+    assert subprocess.check_output(['git', 'show', f'{revision}:configs/our-switches.txt'], cwd=ROOT) == config
+    version = re.search(r'^GT_VERSION = (.+)$', makefile, re.M).group(1)
     results = []
     for target, pcb in TARGETS.items():
         directory = ROOT/'output'/target
@@ -100,12 +107,19 @@ def main():
         assert xram and stack
         used, maximum = map(int, xram.groups())
         assert used < maximum
+        map_text = (directory/'rtlplayground.map').read_text()
+        banks = {name: (int(start, 16), int(size, 16)) for name, start, size in
+                 re.findall(r'^(BANK[1-5])\s+([0-9A-F]+)\s+([0-9A-F]+)\s+=', map_text, re.M)}
+        assert len(banks) == 5
+        for name, (start, size) in banks.items():
+            assert start == int(name[-1])*0x10000 + 0x4000 and size <= 0xC000
         row = {'machine': target, 'pcb': pcb, 'model': 'USWED36',
                'file': str(image.relative_to(ROOT)), 'bytes': len(data),
                'sha256': hashlib.sha256(data).hexdigest(), 'crc16': '0xb001',
                'config_sha256': hashlib.sha256(config).hexdigest(),
                'xram_used': used, 'xram_limit': maximum, 'xram_linker_headroom': maximum-used,
-               'initial_stack_reservation': int(stack.group(2))}
+               'initial_stack_reservation': int(stack.group(2)),
+               'code_bank_bytes': {name: size for name, (_, size) in sorted(banks.items())}}
         results.append(row)
         print('PASS:', target, row['sha256'], f'XRAM {used}/{maximum}, initial stack {stack.group(2)}')
     (ROOT/'output/our-switches-manifest.json').write_text(json.dumps({

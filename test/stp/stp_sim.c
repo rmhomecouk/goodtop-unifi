@@ -7,6 +7,19 @@
 
 #include "rtl837x_common.h"
 #include "machine.h"
+/* macOS libc provides an in-place HTONS macro; uIP needs its own expression. */
+#ifdef HTONS
+#undef HTONS
+#endif
+#ifdef NTOHS
+#undef NTOHS
+#endif
+/* libc's LITTLE_ENDIAN=1234 collides with uIP's BIG_ENDIAN=1234.
+ * Keep this host fixture in the same uIP byte order as the firmware units. */
+#ifdef LITTLE_ENDIAN
+#undef LITTLE_ENDIAN
+#endif
+#define LITTLE_ENDIAN 3412
 #include "uip.h"
 #include "rtl837x_regs.h"
 #include "rtl837x_stp.h"

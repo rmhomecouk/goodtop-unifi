@@ -980,6 +980,7 @@ void send_ports(void)
 					json_add_array_string_item(JSONQUOTE("100M-FD"));
 					break;
 				default:
+					break;
 			}
 			char_to_html(']');
 		} else {

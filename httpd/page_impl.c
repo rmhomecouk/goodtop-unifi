@@ -37,6 +37,8 @@ extern __xdata uint8_t outbuf[TCP_OUTBUF_SIZE];
 extern __xdata uint16_t slen;
 extern __xdata uint16_t management_vlan;
 extern __xdata uint16_t session_timeout;
+extern __xdata char api_token[];
+extern __xdata uint8_t api_token_rw;
 extern __xdata struct dhcp_state dhcp_state;
 extern __xdata uint16_t cont_len;
 extern __xdata uint32_t cont_addr;
@@ -228,6 +230,8 @@ void send_basic_info(void)
 	itoa16_html(syslog_state.server_port);
 	str_code_to_html("\"," JSONQUOTE("session_timeout") ":");
 	itoa16_html(session_timeout);
+	slen += strtox(outbuf + slen, !api_token[0] ? ("," JSONQUOTE("api_token") ":" JSONQUOTE("off")) :
+		       api_token_rw ? ("," JSONQUOTE("api_token") ":" JSONQUOTE("rw")) : ("," JSONQUOTE("api_token") ":" JSONQUOTE("ro")));
 	slen += strtox(outbuf + slen, dhcp_state.state == DHCP_OFF ? ("," JSONQUOTE("ip_source") ":" JSONQUOTE("static")) : ("," JSONQUOTE("ip_source") ":" JSONQUOTE("dhcp")));
 	slen += strtox(outbuf + slen, "," JSONQUOTE("mac_address") ":\"");
 	byte_to_html(uip_ethaddr.addr[0]); char_to_html(':');

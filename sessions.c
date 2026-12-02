@@ -25,6 +25,7 @@ extern __xdata uint8_t authenticated;
 extern __xdata uint8_t * __xdata session;
 extern __xdata uint8_t outbuf[];
 extern __xdata uint16_t slen;
+extern __xdata uint8_t * __xdata bearer;
 
 __xdata char session_id[SESSIONS][SESSION_ID_LENGTH + 1];
 __xdata uint32_t last_session_use[SESSIONS];
@@ -125,4 +126,72 @@ void session_new(void) __banked
 		outbuf[slen++] = ss_hex[ss_c & 0xf];
 	}
 	session_id[ss_slot][SESSION_ID_LENGTH] = NUL;
+}
+
+
+/* ---- API token ---- */
+
+__xdata char api_token[TOKEN_MAX + 1];
+__xdata uint8_t api_token_rw;
+__xdata uint8_t token_scope;
+
+static __code const char tk_scheme[] = "bearer ";
+static __xdata uint8_t tk_diff;
+
+/* Whole token compared, whatever the first difference: no early exit on content.
+ * The header ends at CR, LF, a blank or the end of the buffer. */
+void token_check(void) __banked
+{
+	__xdata uint8_t *v = bearer;
+
+	token_scope = TOKEN_NONE;
+	if (!v || !api_token[0])
+		return;
+	for (ss_i = 0; tk_scheme[ss_i]; ss_i++) {
+		/* 'B' and 'b' only: OR-ing 0x20 changes no other letter's identity */
+		if ((v[ss_i] | 0x20) != tk_scheme[ss_i])
+			return;
+	}
+	v += ss_i;
+	while (*v == ' ')
+		v++;
+	tk_diff = 0;
+	for (ss_i = 0; api_token[ss_i]; ss_i++) {
+		ss_c = v[ss_i];
+		if (!ss_c)
+			return;
+		tk_diff |= ss_c ^ api_token[ss_i];
+	}
+	ss_c = v[ss_i];
+	if (ss_c && ss_c != '\r' && ss_c != '\n' && ss_c != ' ' && ss_c != '\t')
+		return;
+	if (!tk_diff)
+		token_scope = api_token_rw ? TOKEN_RW : TOKEN_RO;
+}
+
+/* Status endpoints only. Left out on purpose: /config and /cmd_log (the saved
+ * commands include the password and the token), /flash.bin, /reset, /l2_del.json,
+ * and every page and upload. A new endpoint is closed to tokens until listed. */
+static __code const char * __code const tk_get_ok[] = {
+	"/information.json", "/ports.json", "/traffic.json", "/vlan.json",
+	"/vlanlist.json", "/counters.json", "/eee.json", "/bandwidth.json",
+	"/storm.json", "/l2.json", "/mirror.json", "/isolation.json",
+	"/lag.json", "/stp.json", "/stpcnt.json", "/lldp.json", "/poe.json",
+	0
+};
+
+uint8_t token_allows_get(__xdata uint8_t *path) __banked
+{
+	__code const char *n;
+
+	if (token_scope == TOKEN_NONE)
+		return 0;
+	for (ss_slot = 0; tk_get_ok[ss_slot]; ss_slot++) {
+		n = tk_get_ok[ss_slot];
+		for (ss_i = 0; n[ss_i] && path[ss_i] == n[ss_i]; ss_i++)
+			;
+		if (!n[ss_i] && !path[ss_i])
+			return 1;
+	}
+	return 0;
 }

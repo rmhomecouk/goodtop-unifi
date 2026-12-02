@@ -69,6 +69,8 @@ static uint8_t pattern(uint32_t addr)
 volatile uint8_t sfr_data[4];
 volatile uint32_t ticks;
 uint8_t cmd_capture;
+uint8_t cmd_restricted;
+static uint8_t last_restricted;
 uint8_t err_status;
 const uint8_t * const hex = (const uint8_t *)"0123456789abcdef";
 uint16_t crc_value;
@@ -147,7 +149,7 @@ void set_sys_led_state(uint8_t state) { (void)state; }
 void cmd_parser(void) { }
 void execute_config(void) { }
 static unsigned exec_calls;
-void execute_commands(uint8_t *p) { (void)p; exec_calls++; }
+void execute_commands(uint8_t *p) { (void)p; exec_calls++; last_restricted = cmd_restricted; }
 void clear_command_history(void) { }
 static unsigned udp_calls;
 static uint16_t udp_datalen;
@@ -182,7 +184,9 @@ bool strstart(const uint8_t *a, const uint8_t *b)
 bool strstart_x(const uint8_t *a, const uint8_t *b) { return strstart(a, b); }
 
 bool send_counters(uint8_t phys_port) { (void)phys_port; return false; }
-void send_ports(void) { }
+extern uint8_t outbuf[];
+extern uint16_t slen;
+void send_ports(void) { slen = strtox(outbuf, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"); }
 void send_traffic(void) { }
 void send_vlan(uint16_t vlan) { (void)vlan; }
 void send_basic_info(void) { }
@@ -206,6 +210,9 @@ extern char session_id[];
 extern uint32_t last_session_use[];
 extern char passwd[21];
 extern uint16_t session_timeout;
+extern char api_token[];
+extern uint8_t api_token_rw;
+extern uint8_t token_scope;
 
 /* uip.c defines the listen table but no header declares it; the bench reads it
  * to confirm the port httpd_init() asked for is the one uIP is watching. */
@@ -1172,6 +1179,118 @@ static void scenario_fragmented_get_cookie_value(void)
 	      "fragmented GET cookie value: split session value authenticates");
 }
 
+/* ---- API token ---------------------------------------------------------- */
+
+static void token_request(const char *request_line, const char *auth_header, const char *body)
+{
+	static char req[512];
+	int n = snprintf(req, sizeof(req), "%s HTTP/1.1\r\nHost: sw\r\n%s", request_line, auth_header);
+
+	if (body)
+		n += snprintf(req + n, sizeof(req) - n,
+			      "Content-Type: text/plain\r\nContent-Length: %d\r\n", (int)strlen(body));
+	n += snprintf(req + n, sizeof(req) - n, "\r\n%s", body ? body : "");
+	session_start(MSS_FULL);
+	strcpy(api_token, "abcdef0123456789");
+	client_send(TCP_ACK | TCP_PSH, req, n);
+}
+
+static void scenario_api_token_get(void)
+{
+	api_token_rw = 0;
+	token_request("GET /ports.json", "Authorization: Bearer abcdef0123456789\r\n", NULL);
+	CHECK(stream_contains("HTTP/1.1 200 OK\r\n"), "token: a status endpoint answers a valid token");
+	token_request("GET /ports.json", "authorization:   bEaReR   abcdef0123456789\r\n", NULL);
+	CHECK(stream_contains("HTTP/1.1 200 OK\r\n"), "token: header name, scheme case and blanks do not matter");
+	token_request("GET /ports.json", "Authorization: Bearer abcdef0123456788\r\n", NULL);
+	CHECK(stream_contains("401 Unauthorized"), "token: one wrong character is refused");
+	token_request("GET /ports.json", "Authorization: Bearer abcdef012345678\r\n", NULL);
+	CHECK(stream_contains("401 Unauthorized"), "token: a prefix of the token is refused");
+	token_request("GET /ports.json", "Authorization: Bearer abcdef01234567890\r\n", NULL);
+	CHECK(stream_contains("401 Unauthorized"), "token: the token plus one character is refused");
+	token_request("GET /ports.json", "Authorization: Basic abcdef0123456789\r\n", NULL);
+	CHECK(stream_contains("401 Unauthorized"), "token: another scheme is refused");
+	token_request("GET /ports.json", "Authorization: Bearer\r\n", NULL);
+	CHECK(stream_contains("401 Unauthorized"), "token: an empty value is refused");
+	token_request("GET /ports.json", "", NULL);
+	CHECK(stream_contains("401 Unauthorized"), "token: no header, no access");
+	session_start(MSS_FULL);
+	api_token[0] = 0;
+	{
+		static const char req[] = "GET /ports.json HTTP/1.1\r\nAuthorization: Bearer \r\n\r\n";
+		client_send(TCP_ACK | TCP_PSH, req, (int)strlen(req));
+	}
+	CHECK(stream_contains("401 Unauthorized"), "token: with no token configured an empty one is refused");
+}
+
+static void scenario_api_token_scope(void)
+{
+	static const char *const closed[] = {
+		"/config", "/cmd_log", "/cmd_log_clear", "/flash.bin", "/reset", "/l2_del.json",
+		PROTECTED_FILE_NAME,
+	};
+	char line[64];
+
+	api_token_rw = 1;	/* even a write token gets no more on GET */
+	for (unsigned i = 0; i < sizeof(closed) / sizeof(closed[0]); i++) {
+		snprintf(line, sizeof(line), "GET %s", closed[i]);
+		token_request(line, "Authorization: Bearer abcdef0123456789\r\n", NULL);
+		CHECK(!stream_contains("200 OK"), closed[i]);
+	}
+	token_request("GET /ports.json?x=1", "Authorization: Bearer abcdef0123456789\r\n", NULL);
+	CHECK(stream_contains("HTTP/1.1 200 OK\r\n"), "token: a query string does not defeat the match");
+	token_request("GET /ports.jsonx", "Authorization: Bearer abcdef0123456789\r\n", NULL);
+	CHECK(!stream_contains("200 OK"), "token: a longer path is not the endpoint");
+}
+
+static void scenario_api_token_cmd(void)
+{
+	/* read only */
+	api_token_rw = 0;
+	exec_calls = 0;
+	token_request("POST /cmd", "Authorization: Bearer abcdef0123456789\r\n", "lldp show");
+	CHECK(exec_calls == 0 && stream_contains("401 Unauthorized"), "token: a read-only token cannot run commands");
+	/* write */
+	api_token_rw = 1;
+	exec_calls = 0;
+	last_restricted = 0;
+	token_request("POST /cmd", "Authorization: Bearer abcdef0123456789\r\n", "lldp show");
+	CHECK(exec_calls == 1, "token: a write token runs the command");
+	CHECK(last_restricted == 1, "token: its commands run restricted (no passwd, token or history)");
+	CHECK(cmd_restricted == 0, "token: the restriction ends with the request");
+	/* wrong token with a body */
+	exec_calls = 0;
+	token_request("POST /cmd", "Authorization: Bearer abcdef0123456780\r\n", "lldp show");
+	CHECK(exec_calls == 0, "token: a wrong token cannot run commands");
+	/* a login is not restricted */
+	exec_calls = 0;
+	last_restricted = 1;
+	{
+		static const char req[] =
+			"POST /cmd HTTP/1.1\r\nCookie: session=0123456789ab\r\n"
+			"Content-Type: text/plain\r\nContent-Length: 9\r\n\r\nlldp show";
+		session_start(MSS_FULL);
+		strcpy(session_id, "0123456789ab");
+		client_send(TCP_ACK | TCP_PSH, req, (int)strlen(req));
+	}
+	CHECK(exec_calls == 1 && last_restricted == 0, "token: a logged in user's commands are not restricted");
+	/* body in a later segment */
+	{
+		static const char head[] =
+			"POST /cmd HTTP/1.1\r\nAuthorization: Bearer abcdef0123456789\r\n"
+			"Content-Type: text/plain\r\nContent-Length: 9\r\n\r\n";
+		static const char body[] = "lldp show";
+		exec_calls = 0;
+		last_restricted = 0;
+		session_start(MSS_FULL);
+		strcpy(api_token, "abcdef0123456789");
+		client_send(TCP_ACK | TCP_PSH, head, (int)strlen(head));
+		client_send(TCP_ACK | TCP_PSH, body, (int)strlen(body));
+		CHECK(exec_calls == 1 && last_restricted == 1,
+		      "token: a body sent in a later segment stays restricted");
+	}
+}
+
 static void scenario_cookie_with_longer_name(void)
 {
 	static const char get[] =
@@ -1698,6 +1817,9 @@ int main(int argc, char **argv)
 	scenario_fragmented_get_cookie();
 	scenario_fragmented_get_cookie_value();
 	scenario_cookie_with_longer_name();
+	scenario_api_token_get();
+	scenario_api_token_scope();
+	scenario_api_token_cmd();
 	scenario_split_get_header_terminator();
 	scenario_fragmented_get_without_cookie();
 	scenario_post_path_without_separator();

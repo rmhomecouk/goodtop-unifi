@@ -1491,8 +1491,54 @@ void parse_rnd(void)
 }
 
 
+/* Set by httpd.c while commands that came with an API token run: those may not
+ * read or change credentials. Zero for the console, the startup config and logins. */
+__xdata uint8_t cmd_restricted;
+
+void parse_token(void)
+{
+	__xdata uint8_t i, n, c;
+
+	if (cmd_restricted) {
+		cmd_error("Needs a login\n");
+		return;
+	}
+	if (cmd_words_len >= 2 && cmd_compare(1, "off")) {
+		api_token[0] = NUL;
+		api_token_rw = 0;
+	} else if (cmd_words_len >= 2) {
+		i = cmd_words_b[1];
+		for (n = 0; (c = cmd_buffer[i + n]) && c != ' '; n++) {
+			if (n >= TOKEN_MAX || !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) {
+				n = 0;
+				break;
+			}
+		}
+		if (n < TOKEN_MIN) {
+			cmd_error("Token: 16-32 letters or digits\n");
+			return;
+		}
+		if (cmd_words_len > 2 && !cmd_compare(2, "rw")) {
+			cmd_error("Usage: token [<16-32 letters or digits> [rw]|off]\n");
+			return;
+		}
+		for (c = 0; c < n; c++)
+			api_token[c] = cmd_buffer[i + c];
+		api_token[n] = NUL;
+		api_token_rw = cmd_words_len > 2;
+	}
+	/* Never the value itself */
+	print_string("API token: ");
+	print_string(!api_token[0] ? "off\n" : api_token_rw ? "read and write\n" : "read only\n");
+}
+
+
 void parse_passwd(void)
 {
+	if (cmd_restricted) {
+		cmd_error("Needs a login\n");
+		return;
+	}
 	// cmd_words_len can be more then 2 if a SPACE in the password.
 	if (cmd_words_len >= 2) {
 		uint8_t i = cmd_words_b[1];		
@@ -2155,6 +2201,8 @@ void cmd_parser(void) __banked
 			parse_rnd();
 		} else if (cmd_compare(0, "passwd")) {
 			parse_passwd();
+		} else if (cmd_compare(0, "token")) {
+			parse_token();
 		} else if (cmd_compare(0, "eee")) {
 			parse_eee();
 		} else if (cmd_compare(0, "bw")) {
@@ -2165,6 +2213,9 @@ void cmd_parser(void) __banked
 			parse_storm();
 		} else if (cmd_compare(0, "version")) {
 			print_sw_version();
+		} else if (cmd_compare(0, "history") && cmd_restricted) {
+			/* It holds the passwd and token lines as typed */
+			cmd_error("Needs a login\n");
 		} else if (cmd_compare(0, "history")) {
 			__xdata uint16_t p = (cmd_history_ptr + 1) & CMD_HISTORY_MASK;
 			__xdata uint8_t found_begin = 0;

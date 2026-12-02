@@ -26,6 +26,8 @@ __xdata uint16_t session_timeout = SESSION_TIMEOUT_DEFAULT;
 #pragma constseg BANK1
 
 extern volatile __xdata uint8_t sfr_data[4];
+/* Set while a command line from an API token runs, see cmd_parser.c */
+extern __xdata uint8_t cmd_restricted;
 extern __xdata uint8_t cmd_capture;	/* owned by rtlplayground.c, see write_char_no_syslog() */
 extern __code const uint8_t * __code const hex;
 extern __code const struct f_data f_data[];
@@ -61,6 +63,10 @@ __xdata uint8_t config_buf[CONFIG_UPLOAD_BUF];
 __xdata uint16_t pre_acc;
 __xdata uint8_t * __xdata content_type = 0;
 __xdata uint8_t * __xdata session = 0;
+/* Value of the Authorization header, if any; checked in sessions.c */
+__xdata uint8_t * __xdata bearer = 0;
+/* The /cmd request now pending came without a login (an API token) */
+__xdata uint8_t postbody_restricted;
 __xdata uint16_t content_length;
 
 // Global variables holding POST state
@@ -320,7 +326,9 @@ __xdata uint8_t *scan_header(__xdata uint8_t * __xdata p)
 	content_type = 0;
 	content_length = 0;
 	session = 0;
+	bearer = 0;
 	authenticated = 0;
+	token_scope = TOKEN_NONE;
 
 	while (!strstart(p, "\r\n\r\n")) {
 		dbg_char(*p);
@@ -332,6 +340,8 @@ __xdata uint8_t *scan_header(__xdata uint8_t * __xdata p)
 		else if ((v = header_value(p, "\ncontent-length:"))) {
 			parse_short(v);
 			content_length = short_parsed;
+		} else if ((v = header_value(p, "\nauthorization:"))) {
+			bearer = v;
 		} else if ((v = header_value(p, "\ncookie:"))) {
 			/* Scan for the "session" key: the header may hold several
 			 * cookies in any order. Match "session" not "session=" -
@@ -369,6 +379,8 @@ __xdata uint8_t *scan_header(__xdata uint8_t * __xdata p)
 
 	if (session)
 		session_check();
+	if (bearer && !authenticated)
+		token_check();
 	return p;
 }
 
@@ -653,7 +665,9 @@ static void run_cmd_body(__xdata uint8_t *body)
 
 	slen = hdr_len;
 	cmd_capture = 1;
+	cmd_restricted = postbody_restricted;
 	execute_commands(body);
+	cmd_restricted = 0;
 	if (cmd_capture == 2)
 		slen += strtox(outbuf + slen, CMD_TRUNCATED);
 	cmd_capture = 0;
@@ -862,10 +876,13 @@ void handle_post(uint16_t body_off)
 			handle_firmware_fragment(p);
 		return;
 	} else if (is_word(request_path, "cmd")) {
-		if (!authenticated) {
+		if (!authenticated && token_scope != TOKEN_RW) {
 			send_unauthorized();
 			return;
 		}
+		/* Decided here, because the body may arrive in a later segment and
+		 * another request can change "authenticated" before then */
+		postbody_restricted = !authenticated;
 		postbody_endpoint = POSTBODY_CMD;
 		if (!post_body_take(p))
 			return;
@@ -1049,7 +1066,7 @@ newdata:
 		entry = find_entry(q);
 		dbg_string("Entry is: "); dbg_byte(entry); dbg_char('\n');
 		if (entry == 0xff) {
-			if (!authenticated) {
+			if (!authenticated && !token_allows_get(q)) {
 				dbg_string("Not authorized!\n");
 				send_unauthorized();
 				goto do_send;

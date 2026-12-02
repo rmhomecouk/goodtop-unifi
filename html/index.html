@@ -86,6 +86,10 @@ section.tab.act{display:block}
 .card h2 .hint{font-weight:400;font-size:12px;color:var(--fg2);margin-left:8px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
 .grid2 .card{margin-bottom:0}
+/* System tab: balanced columns; the last card of each column stretches so the bottoms line up */
+#tab-system .sysgrid{align-items:stretch}
+#tab-system .syscol{display:flex;flex-direction:column;gap:16px;min-width:0}
+#tab-system .syscol>.card:last-child{flex:1}
 #lagwrap {grid-template-columns:repeat(2, minmax(0, 1fr))}
 @media (max-width:930px) {
   #lagwrap {grid-template-columns:1fr}
@@ -442,7 +446,8 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
     </section>
 
     <section class="tab" id="tab-system">
-      <div class="grid2">
+      <div class="grid2 sysgrid">
+        <div class="syscol">
         <div class="card"><h2 data-i18n="sy_network">Network</h2>
           <label class="row"><span class="lb" data-i18n="i_host">Hostname</span><input class="in" id="sy-host" maxlength="23"></label>
           <label class="row"><span class="lb" data-i18n="sy_mode">Addressing</span><select class="in" id="sy-mode" data-i18n-t="sy_dhcp_t"><option value="static" data-i18n="sy_static">Static</option><option value="dhcp">DHCP</option></select></label>
@@ -470,6 +475,8 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
             <input class="in" id="sy-sesstmo" style="width:80px" type="number" min="1" max="65535"></label>
           <p class="small mut" data-i18n="sy_services_note">Service state reflects the startup config; runtime state is not readable.</p>
         </div>
+        </div>
+        <div class="syscol">
         <div class="card" id="sy-ntpcard"><h2 data-i18n="sy_time">Time</h2>
           <label class="row" style="justify-content:space-between"><span data-i18n="sy_ntp">NTP</span>
             <span class="switch"><input type="checkbox" id="sy-ntp"><i></i></span></label>
@@ -491,6 +498,26 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
           <label class="row"><span class="lb" data-i18n="sy_repeat">Repeat</span><input class="in" id="sy-pw2" type="password" autocomplete="new-password"></label>
           <button class="ctl pri" id="sy-pwapply" style="margin-top:8px" data-i18n="sy_pwapply">Change password</button>
           <p class="small mut" style="margin-top:8px" data-i18n="sy_pw_note">Takes effect immediately; save to flash to keep it after reboot.</p>
+        </div>
+        </div>
+        <div class="syscol">
+        <div class="card" id="sy-tokcard"><h2 data-i18n="sy_token">API token</h2>
+          <label class="row" style="justify-content:space-between"><span data-i18n="sy_tok_state">Status</span>
+            <span class="badge" id="sy-tokstate">-</span></label>
+          <div class="row" style="display:flex;gap:6px;margin:6px 0">
+            <input class="in mono" id="sy-tok" aria-label="Token" style="flex:1;min-width:0;width:0" type="password" maxlength="32" autocomplete="off" spellcheck="false" data-i18n-p="sy_tok_p">
+            <button class="ctl" id="sy-tokshow" type="button" data-i18n="sy_tok_showb">Show</button></div>
+          <div style="display:flex;gap:8px;margin:2px 0 10px">
+            <button class="ctl" id="sy-tokgen" type="button" data-i18n="sy_tok_gen">Generate</button>
+            <button class="ctl" id="sy-tokcopy" type="button" data-i18n="sy_tok_copy">Copy</button>
+            <span style="flex:1"></span>
+            <button class="ctl pri" id="sy-tokapply" data-i18n="c_apply">Apply</button>
+            <button class="ctl" id="sy-tokoff" data-i18n="sy_tok_remove">Remove</button>
+          </div>
+          <label class="row" style="justify-content:space-between" title="Off: read status only. On: also run console commands, except changing the password or token."><span data-i18n="sy_tok_rw">Allow changes (write access)</span>
+            <span class="switch"><input type="checkbox" id="sy-tokrw"><i></i></span></label>
+          <pre class="cfg" id="sy-tokex" style="margin-top:10px;overflow:auto"></pre>
+          <p class="small mut" style="margin-top:8px" data-i18n="sy_tok_note">Sent as "Authorization: Bearer ..." over plain HTTP: use it only on a trusted management network. Takes effect immediately; save to flash to keep it after reboot.</p>
         </div>
         <div class="card"><h2 data-i18n="sy_console">Console</h2>
           <div style="display:flex;gap:8px">
@@ -520,6 +547,7 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
               <option value="sel-dark" data-i18n="th_sel_dark">Selenized Dark</option>
             </select></label>
           <p class="small mut" data-i18n="sy_display_note">Stored in this browser only.</p>
+        </div>
         </div>
       </div>
       <div class="card" style="margin-top:16px"><h2><span data-i18n="sy_startup">Startup configuration</span>

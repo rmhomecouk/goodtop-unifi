@@ -85,6 +85,7 @@ last_called = int(time.time())
 started = int(time.time())
 
 sessions = set()
+api_token = {"value": "", "rw": False}
 uploaded_config = None
 
 def vprint(string):
@@ -149,11 +150,25 @@ class Handler(SimpleHTTPRequestHandler):
                 return True
         return False
 
-    def _protected(self):
-        if not self._authenticated():
-            self._send(401, b"Unauthorized\n")
-            return True
-        return False
+    def _token_scope(self):
+        """Scope of a valid "Authorization: Bearer" token: None, "ro" or "rw"."""
+        value = api_token["value"]
+        header = self.headers.get("Authorization", "")
+        if value and header.startswith("Bearer ") and secrets.compare_digest(
+                header[7:].strip().encode(), value.encode()):
+            return "rw" if api_token["rw"] else "ro"
+        return None
+
+    def _protected(self, token_ok=False, need_rw=False):
+        """True when the request was refused. token_ok: a token may stand in
+        for a login (status endpoints, and /cmd with need_rw)."""
+        if self._authenticated():
+            return False
+        scope = self._token_scope() if token_ok else None
+        if scope and (scope == "rw" or not need_rw):
+            return False
+        self._send(403 if scope else 401, b"Forbidden\n" if scope else b"Unauthorized\n")
+        return True
 
     @staticmethod
     def _int_param(query, name):
@@ -174,7 +189,7 @@ class Handler(SimpleHTTPRequestHandler):
         query = parse_qs(parsed.query)
 
         if path in self.api_handlers(None).keys():
-            if self._protected():
+            if self._protected(token_ok=path not in ("/cmd_log", "/debug")):
                 return
             result = self._api_response(path, query)
             if isinstance(result, tuple):
@@ -238,11 +253,15 @@ class Handler(SimpleHTTPRequestHandler):
                 )
             return self._redirect("/login.html")
 
-        if self._protected():
+        if path != "/cmd" and self._protected():
             return
 
         if path == "/cmd":
+            if self._protected(token_ok=True, need_rw=True):
+                return
             command = self._read_raw()
+            if not self._authenticated() and re.match(r"\s*(passwd|token)\b", command):
+                return self._send(403, b"Forbidden: needs a login\n")
             state["cmd_history"].append(command)
             vprint(f"Received command: '{command}'")
             response, missing = self.parse_cmd(command.strip())
@@ -354,6 +373,7 @@ class Handler(SimpleHTTPRequestHandler):
             "ntp": self._parse_ntp,
             "lag": self._parse_lag,
             "laghash": self._parse_laghash,
+            "token": self._parse_token,
         }
 
     def remove_vlan(self, id):
@@ -530,6 +550,18 @@ class Handler(SimpleHTTPRequestHandler):
     def _parse_ntp(self, pieces):
         global state
         return b"NTP off, server pool.ntp.org, address 0.0.0.0, interval 60 min, timezone +00:00, dst off\nTime not synchronised"
+
+    def _parse_token(self, pieces):
+        if len(pieces) < 2 or not pieces[1]:
+            return b"API token: " + (b"not set" if not api_token["value"] else b"set, " + (b"read and write" if api_token["rw"] else b"read only"))
+        if pieces[1] == "off":
+            api_token["value"], api_token["rw"] = "", False
+            return b"API token removed"
+        if not re.fullmatch(r"[A-Za-z0-9]{16,32}", pieces[1]):
+            return b"Token must be 16-32 letters or digits"
+        api_token["value"] = pieces[1]
+        api_token["rw"] = len(pieces) > 2 and pieces[2] == "rw"
+        return b"API token set, " + (b"read and write" if api_token["rw"] else b"read only")
 
     def _parse_dns(self,pieces):
         global state
@@ -820,6 +852,7 @@ class Handler(SimpleHTTPRequestHandler):
             "ip_gateway":"192.168.2.22",
             "ip_netmask":"255.255.255.0",
             "ip_source":"static",
+            "api_token":("rw" if api_token["rw"] else "ro") if api_token["value"] else "off",
             "mac_address":"1c:2a:a3:23:00:02",
             "sw_ver":"0.1-sim",
             "uptime":f"0x{int(time.time()) - started:08x}",

@@ -319,6 +319,28 @@ var LANG = {
         sy_repeat: "Repeat",
         sy_pwapply: "Change password",
         sy_pw_note: "Takes effect immediately; save to flash to keep it after reboot.",
+        sy_token: "API token",
+        sy_tok_state: "Status",
+        sy_tok_val: "Token",
+        sy_tok_p: "16-32 letters or digits",
+        sy_tok_showb: "Show",
+        sy_tok_hideb: "Hide",
+        sy_tok_gen: "Generate",
+        sy_tok_copy: "Copy",
+        sy_tok_remove: "Remove",
+        sy_tok_rw: "Allow changes (write access)",
+        sy_tok_note: "Read-only unless changes are allowed (never password or token changes). Sent over plain HTTP: trusted networks only. Save to flash to keep it after reboot.",
+        sy_tok_off: "No token",
+        sy_tok_ro: "Read only",
+        sy_tok_rwst: "Read and write",
+        sy_tok_len: "Token: 16-32 letters or digits",
+        sy_tok_q: "Set API token?",
+        sy_tok_d: "Scripts using the old token stop working at once. Save to flash to persist.",
+        sy_tok_rq: "Remove API token?",
+        sy_tok_rd: "Scripts using the token lose access immediately.",
+        sy_tok_copied: "Token copied",
+        sy_tok_nocopy: "Nothing to copy",
+        sy_tok_ex: "Example (replace TOKEN)",
         sy_console: "Console",
         sy_cmd: "CLI command...",
         sy_send: "Send",
@@ -2497,6 +2519,7 @@ function getText(p) {
 }
 
 var CONF_CMDS = [
+    /^token\s+([A-Za-z0-9]{16,32}(\s+rw)?|off)$/,
     /^ip\s+(\d{1,3}\.){3}\d{1,3}$/,
     /^ip\s+dhcp$/,
     /^gw\s+(\d{1,3}\.){3}\d{1,3}$/,
@@ -4999,6 +5022,7 @@ function sysLoad() {
         if (sl[0] && sl[0] !== "0.0.0.0") $("sy-sysip").value = sl[0];
         if (sl[1]) $("sy-sysport").value = sl[1];
         if (S.info.session_timeout) $("sy-sesstmo").value = S.info.session_timeout;
+        tokUi();
     }).catch(function() {});
     cfgReload();
     dnsLoad();
@@ -5141,6 +5165,72 @@ $("sy-pwapply").addEventListener("click", function() {
     confirmModal(t("sy_pw_q"), t("sy_pw_d"), function() {
         postCmd("passwd " + a).then(function() {
             $("sy-pw1").value = $("sy-pw2").value = "";
+        }).catch(function() {});
+    });
+});
+
+function tokUi() {
+    var m = S.info.api_token || "off",
+        b = $("sy-tokstate");
+    b.textContent = t(m === "rw" ? "sy_tok_rwst" : m === "ro" ? "sy_tok_ro" : "sy_tok_off");
+    b.className = "badge" + (m === "off" ? "" : " ok");
+    $("sy-tokrw").checked = m === "rw";
+    $("sy-tokoff").disabled = m === "off";
+    $("sy-tokex").textContent = "curl -H 'Authorization: Bearer TOKEN' \\\n  http://" + (S.info.ip_address || location.host) + "/ports.json";
+}
+
+function tokGenerate() {
+    var a = new Uint8Array(12),
+        o = "";
+    crypto.getRandomValues(a);
+    a.forEach(function(x) {
+        o += ("0" + x.toString(16)).slice(-2)
+    });
+    return o;
+}
+$("sy-tokshow").addEventListener("click", function() {
+    var f = $("sy-tok"),
+        hide = f.type === "text";
+    f.type = hide ? "password" : "text";
+    this.textContent = t(hide ? "sy_tok_showb" : "sy_tok_hideb");
+});
+$("sy-tokgen").addEventListener("click", function() {
+    $("sy-tok").value = tokGenerate();
+    $("sy-tok").type = "text";
+    $("sy-tokshow").textContent = t("sy_tok_hideb");
+});
+$("sy-tokcopy").addEventListener("click", function() {
+    var v = $("sy-tok").value;
+    if (!v) {
+        toast(t("sy_tok_nocopy"), "err");
+        return;
+    }
+    navigator.clipboard.writeText(v).then(function() {
+        toast(t("sy_tok_copied"), "ok")
+    }, function() {
+        $("sy-tok").select()
+    });
+});
+$("sy-tokapply").addEventListener("click", function() {
+    var v = $("sy-tok").value.trim();
+    if (!/^[A-Za-z0-9]{16,32}$/.test(v)) {
+        toast(t("sy_tok_len"), "err");
+        return;
+    }
+    confirmModal(t("sy_tok_q"), t("sy_tok_d"), function() {
+        postCmd("token " + v + ($("sy-tokrw").checked ? " rw" : ""), true).then(function() {
+            $("sy-tok").value = "";
+            toast(t("t_applied", {
+                c: "token"
+            }), "ok");
+            return pollInfo().then(tokUi);
+        }).catch(function() {});
+    });
+});
+$("sy-tokoff").addEventListener("click", function() {
+    confirmModal(t("sy_tok_rq"), t("sy_tok_rd"), function() {
+        postCmd("token off").then(function() {
+            return pollInfo().then(tokUi);
         }).catch(function() {});
     });
 });
@@ -5306,7 +5396,7 @@ tabHooks.system = {
 
 var CONF_OVERWRITE = [
     /^ip\b/, /^gw\b/, /^netmask\b/, /^hostname\b/,
-    /^syslog\s+ip\b/, /^syslog\s+port\b/, /^dns\s+server\b/, /^passwd\b/, /^session\b/,
+    /^syslog\s+ip\b/, /^syslog\s+port\b/, /^dns\s+server\b/, /^passwd\b/, /^token\b/, /^session\b/,
     /^ntp\s+server\b/, /^ntp\s+interval\b/, /^ntp\s+timezone\b/, /^ntp\s+dst\b/,
     /^vlan\s+\d{1,4}\s+mgmt$/, /^vlan\s+\d{1,4}(?!\s+mgmt\b)/,
     /^pvid\s+\d{1,2}\b/,

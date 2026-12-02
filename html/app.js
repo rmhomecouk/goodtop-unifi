@@ -340,6 +340,7 @@ var LANG = {
         sy_tok_rd: "Scripts using the token lose access immediately.",
         sy_tok_copied: "Token copied",
         sy_tok_nocopy: "Nothing to copy",
+        sy_tok_copyfail: "Copy failed: use Show, then select and copy",
         sy_tok_ex: "Example (replace TOKEN)",
         sy_console: "Console",
         sy_cmd: "CLI command...",
@@ -5205,11 +5206,18 @@ $("sy-tokcopy").addEventListener("click", function() {
         toast(t("sy_tok_nocopy"), "err");
         return;
     }
-    navigator.clipboard.writeText(v).then(function() {
-        toast(t("sy_tok_copied"), "ok")
-    }, function() {
-        $("sy-tok").select()
-    });
+    /* navigator.clipboard only exists in secure contexts: not on http://<switch ip> */
+    var f = $("sy-tok"),
+        t0 = f.type;
+    f.type = "text";
+    f.select();
+    var ok = false;
+    try {
+        ok = document.execCommand("copy")
+    } catch (e) {}
+    f.type = t0;
+    f.setSelectionRange(0, 0);
+    toast(t(ok ? "sy_tok_copied" : "sy_tok_copyfail"), ok ? "ok" : "err");
 });
 $("sy-tokapply").addEventListener("click", function() {
     var v = $("sy-tok").value.trim();

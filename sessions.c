@@ -148,8 +148,10 @@ void token_check(void) __banked
 	if (!v || !api_token[0])
 		return;
 	for (ss_i = 0; tk_scheme[ss_i]; ss_i++) {
-		/* 'B' and 'b' only: OR-ing 0x20 changes no other letter's identity */
-		if ((v[ss_i] | 0x20) != tk_scheme[ss_i])
+		ss_c = v[ss_i];
+		if (ss_c >= 'A' && ss_c <= 'Z')
+			ss_c += 'a' - 'A';
+		if (ss_c != tk_scheme[ss_i])
 			return;
 	}
 	v += ss_i;

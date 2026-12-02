@@ -17,7 +17,8 @@ Nothing here has run on a switch.
   and command history hold the password and token in plain text), `/upload`,
   `/config` upload, `/reset`, `/l2_del.json`.
 - `information.json` gains `"api_token":"off|ro|rw"`; the value is never returned.
-- Wrong or missing token: 401. Valid read-only token on a write: 403.
+- Wrong, missing or read-only token on `/cmd` or any closed endpoint: 401. A write
+  token's `passwd`/`token`/`history` command: 400 with "Needs a login".
 
 ## UI (System tab, "API token" card)
 

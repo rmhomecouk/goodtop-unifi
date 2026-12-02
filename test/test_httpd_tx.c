@@ -1214,6 +1214,14 @@ static void scenario_api_token_get(void)
 	CHECK(stream_contains("401 Unauthorized"), "token: an empty value is refused");
 	token_request("GET /ports.json", "", NULL);
 	CHECK(stream_contains("401 Unauthorized"), "token: no header, no access");
+	/* A NUL where the blank after "Bearer" belongs ends the header and is no blank */
+	{
+		static const char req[] = "GET /ports.json HTTP/1.1\r\nAuthorization: Bearer\0abcdef0123456789\r\n\r\n";
+		session_start(MSS_FULL);
+		strcpy(api_token, "abcdef0123456789");
+		client_send(TCP_ACK | TCP_PSH, req, (int)sizeof(req) - 1);
+		CHECK(stream_contains("401 Unauthorized"), "token: a NUL in place of the blank is refused");
+	}
 	session_start(MSS_FULL);
 	api_token[0] = 0;
 	{

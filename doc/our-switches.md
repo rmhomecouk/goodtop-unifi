@@ -5,6 +5,10 @@ Build/config reference for two non-PoE RTL8373 switches. Read the
 in UniFi; Keeplink adoption is unverified and investigation was stopped at the
 owner's request. No live deployment is authorized by these instructions/tests.
 
+The [2026-12-02 integration candidate](integration-2026-12-02.md) includes
+upstream v1.6.0, passing host regressions and newly built images. It is isolated
+on `integration/goodtop-20261202`, not promoted to the custom branch or deployed.
+
 | Hardware target | PCB | UniFi personality |
 |---|---|---|
 | KEEPLINK_KP_9000_9XHML_X_V3_1 | 2M_PCB23_V3_1 | USWED36, non-PoE Flex 2.5G 8 |

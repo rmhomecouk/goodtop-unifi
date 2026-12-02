@@ -3,6 +3,9 @@
 - Read `doc/our-switches.md` before working on these targets. This is a fresh
   direct fork of Perkka2/goodtop-unifi, not the historical local checkout.
 - Keep main upstream-syncable; custom work is on custom/keeplink-dotx.
+- Upstream v1.6.0 candidate is isolated on integration/goodtop-20261202.
+  Read `doc/integration-2026-12-02.md`; built source 26900b1 is NOT deployed.
+  Original custom branch and abe89f0 bundle remain unchanged.
 - Read `doc/handover-2026-12-01.md` for current evidence. Owner confirms DOTX is
   SW-MARCO, working in UniFi with port provisioning. Exact installed GoodTop
   revision is not independently read back. Keeplink adoption remains unverified;

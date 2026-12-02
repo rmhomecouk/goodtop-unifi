@@ -3,6 +3,8 @@ IMAGESIZE = 524288
 DEFAULT_CONFIG_LOCATION = 454656
 CONFIG_LOCATION = 458752
 HTML_LOCATION = 262144
+# The web pages can use the flash up to here
+HTML_LIMIT = $(DEFAULT_CONFIG_LOCATION)
 
 # Startup configuration embedded in the image. Override it to build a specific
 # machine with its own configuration: make MACHINE=<name> CONFIG=<file>
@@ -127,6 +129,18 @@ ifeq ($(POE_CHIP_SRCS),)
 $(error MACHINE_POE_CHIP=$(MACHINE_POE_CHIP) has no driver in poe/)
 endif
 POE_SRCS += $(POE_CHIP_SRCS)
+
+# The stock firmware has a second PSE image and sends it to a chip whose
+# register 0xe8 does not read 2. Units of one switch model come with either
+# chip, so the RTL8238C driver has both. No code bank has room for the 21 KiB
+# of the second image: it goes into the data part of the flash, above the web
+# pages, and the driver reads it from there (see poe/rtl8238c.c).
+ifeq ($(MACHINE_POE_CHIP),RTL8238C)
+POE_FW2_LOCATION := 430080
+POE_FW2_BIN := $(POE_FW_DIR)/poe_fw_RTL8238B_$(MACHINE).bin
+HTML_LIMIT = $(POE_FW2_LOCATION)
+MACHINE_CC_FLAGS += -DPOE_FW2_ADDR=$(POE_FW2_LOCATION)
+endif
 endif
 endif
 
@@ -202,7 +216,7 @@ VERSION_NAME = $(VERSION_EXTENSION)
 # and the "version" command show the name, the board and that version.
 # The version follows the commits, see "Versions" in README.md: a commit that
 # changes it also adds its entry to CHANGELOG-goodtop-unifi.md.
-GT_VERSION = 1.5.1
+GT_VERSION = 1.6.0
 ifneq ($(UNIFI_MODEL),)
 	VERSION_EXTENSION = v$(GT_VERSION)-$(GIT_VERSION)
 	VERSION_NAME = goodtop-unifi $(MACHINE_PCB_NAME) $(VERSION_EXTENSION)
@@ -292,6 +306,7 @@ $(CONFIG):
 SRCS = \
 	$(MACHINE_SRC) \
 	$(MACHINE_INIT_SRC) \
+	machine.c \
 	cmd_editor.c \
 	cmd_parser.c \
 	dhcp.c \
@@ -323,6 +338,7 @@ SRCS += \
 	rtl837x_pins.c\
 	rtl837x_port.c \
 	rtl837x_stp.c \
+	rtl837x_serdes.c \
 	rtl837x_lldp.c \
 	rtl837x_storm.c \
 	rtl837x_lacp.c \
@@ -387,7 +403,7 @@ $(HTML_MIN_STAMP): $(HTML) html/app.js $(HTML_MIN_LIST) tools/minify.py tools/rj
 	@touch $@
 
 html_data.c html_data.h &: $(HTML_MIN_STAMP) | tools
-	tools/$(BUILDDIR)/fileadder -a $(HTML_LOCATION) -s $(IMAGESIZE) -l $(DEFAULT_CONFIG_LOCATION) -b BANK1 -z -d $(HTML_MIN) -p html_data
+	tools/$(BUILDDIR)/fileadder -a $(HTML_LOCATION) -s $(IMAGESIZE) -l $(HTML_LIMIT) -b BANK1 -z -d $(HTML_MIN) -p html_data
 
 $(VERSION_HEADER): FORCE
 	@printf '%s\n' "#ifndef VERSION_H" "#define VERSION_H" \
@@ -417,6 +433,13 @@ $(POE_FW_SRC): $(POE_STOCK_FW) tools/poe_extract.c | tools
 	@mkdir -p $(dir $@)
 	@echo "Extracting $(MACHINE_POE_CHIP) PSE firmware to $@"
 	tools/$(BUILDDIR)/poe_extract -i $(POE_STOCK_FW) -c $(MACHINE_POE_CHIP) -o $@
+
+ifneq ($(POE_FW2_BIN),)
+$(POE_FW2_BIN): $(POE_STOCK_FW) tools/poe_extract.c | tools
+	@mkdir -p $(dir $@)
+	@echo "Extracting the second PSE firmware to $@"
+	tools/$(BUILDDIR)/poe_extract -i $(POE_STOCK_FW) -c RTL8238B -r -o $@
+endif
 endif
 
 clean: $(SUBDIRSCLEAN)
@@ -472,13 +495,18 @@ $(BUILDDIR)/rtlplayground.ihx: $(STARTUP_OBJ) $(filter-out $(STARTUP_OBJ) $(MACH
 $(BUILDDIR)/rtlplayground.img: $(BUILDDIR)/rtlplayground.ihx
 	objcopy --input-target=ihex -O binary $< $@
 
-$(OUTPUT): $(BUILDDIR)/rtlplayground.img $(CONFIG) $(CONFIG_STAMP) | tools
+$(OUTPUT): $(BUILDDIR)/rtlplayground.img $(CONFIG) $(CONFIG_STAMP) $(POE_FW2_BIN) | tools
 	@mkdir -p "$(dir $@)"
 	if [ -e "$@" ]; then rm "$@"; fi
 	tools/$(BUILDDIR)/imagebuilder -i $(BUILDDIR)/rtlplayground.img "$@"
 	tools/$(BUILDDIR)/fileadder -a $(DEFAULT_CONFIG_LOCATION) -s $(IMAGESIZE) -l $(CONFIG_LOCATION) -d "$(CONFIG)" "$@"
 	tools/$(BUILDDIR)/fileadder -a $(CONFIG_LOCATION) -s $(IMAGESIZE) -l $(IMAGESIZE) -d "$(CONFIG)" "$@"
-	tools/$(BUILDDIR)/fileadder -a $(HTML_LOCATION) -s $(IMAGESIZE) -l $(DEFAULT_CONFIG_LOCATION) -z -d $(HTML_MIN) -b BANK1 "$@"
+	tools/$(BUILDDIR)/fileadder -a $(HTML_LOCATION) -s $(IMAGESIZE) -l $(HTML_LIMIT) -z -d $(HTML_MIN) -b BANK1 "$@"
+ifneq ($(POE_FW2_BIN),)
+	@if [ $$(( $(POE_FW2_LOCATION) + $$(wc -c < $(POE_FW2_BIN)) )) -gt $(DEFAULT_CONFIG_LOCATION) ]; then \
+		echo "ERROR: $(POE_FW2_BIN) does not fit below the default configuration." >&2; exit 1; fi
+	dd if=$(POE_FW2_BIN) of="$@" bs=1 seek=$(POE_FW2_LOCATION) conv=notrunc status=none
+endif
 	tools/$(BUILDDIR)/crc_calculator -u "$@"
 	if [ "$(OUTPUT)" = "$(BUILDDIR)/rtlplayground-$(FILENAME_EXTENSION).bin" ]; then \
 		ln -sf $(MACHINE)/rtlplayground-$(FILENAME_EXTENSION).bin "$(BUILDDIR)/../rtlplayground.bin"; \

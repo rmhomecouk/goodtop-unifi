@@ -8,7 +8,7 @@
  * controller on a UniFi gateway (UCG, UDM, ...).
  *
  * UniFi port p is front-panel port p, i.e. logical port
- * machine.phys_to_log_port[p - 1]. In the default five-port shape the other
+ * phys_to_log_port(p). In the default five-port shape the other
  * logical ports, the SFP+ in particular, are never reported and never changed
  * by the controller; VLAN writes keep their existing membership.
  *
@@ -286,7 +286,7 @@ static uint8_t log_port(__xdata uint8_t p)
 	if (p > UF_PORT_DUMMY)
 		p--;
 #endif
-	return machine.phys_to_log_port[p - 1];
+	return (uint8_t)phys_to_log_port(p);
 }
 
 static uint8_t link_speed_code(void)
@@ -1085,7 +1085,7 @@ uint8_t uh_apply(void) __banked
 			port_names[h_l][PORT_NAME_SIZE - 1] = 0;
 		}
 		/* An SFP+ port has no copper PHY to switch off */
-		if (machine.is_sfp[h_l])
+		if (port_to_sds_usage(h_l) == SDS_SFP)
 			continue;
 		/* Only touch the PHY on a change: forcing autoneg again drops the link */
 		h_want = uf_plan.link[ap_i] & UF_LK_MASK;

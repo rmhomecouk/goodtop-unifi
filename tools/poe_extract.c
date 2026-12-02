@@ -34,6 +34,10 @@
  * what is left of the vendor image, or when the checksum does not match,
  * rather than guessing which match is meant.
  *
+ * With -r the tool writes the container itself, not a C array. The build puts
+ * that file into the data part of the flash image, for an image that has no
+ * room in a code bank (see poe/rtl8238c.c).
+ *
  * The output is generated vendor firmware: it stays in the build tree (see
  * .gitignore) and must not be committed.
  */
@@ -59,6 +63,10 @@ struct image {
 	const char *chip;
 	uint8_t pattern[PATTERN_LEN];	/* start of the container, as found in the file */
 	const char *vendor_action;
+	/* SHA-256 of the image that was seen in vendor files, and for the
+	 * RTL8238C used on hardware. Another image is extracted too, with a
+	 * warning: it has the checksum of an image, but nobody has tried it. */
+	const char *known_sha256;
 };
 
 /* The image as its own header describes it. */
@@ -69,13 +77,20 @@ struct container {
 };
 
 static const struct image images[] = {
-	{ "RTL8238C", { 0x00, 0x00, 0x39, 0x82, 0x0b, 0x00 }, "load 8238C pse image" },
+	{ "RTL8238C", { 0x00, 0x00, 0x39, 0x82, 0x0b, 0x00 }, "load 8238C pse image",
+	  "401d91bd543feb573ef9ecb99644c456c6f382cecbfcc346ffe89ea4f0d5676b" },
+	/* The vendor firmware's other image: it sends this one when register
+	 * 0xe8 of the chip does not read 2. The RTL8238C driver does the same
+	 * and takes it with -r (see poe/rtl8238c.c). */
+	{ "RTL8238B", { 0x00, 0x00, 0x39, 0x82, 0x0f, 0x00 }, "load 8238B pse image",
+	  "95d687e2a03d2d916a72319385eea67f030022df9b374059b12e7042b58cc5c1" },
 };
 
 struct arguments {
 	const char *input;
 	const char *chip;
 	const char *output;
+	int raw;	/* write the container, not a C array */
 };
 
 static char doc[] =
@@ -86,12 +101,14 @@ static struct argp_option options[] = {
 	{ .name = "input",  .key = 'i', .arg = "FILE",
 	  .doc = "Vendor switch firmware image to read" },
 	{ .name = "chip",   .key = 'c', .arg = "CHIP",
-	  .doc = "PSE chip named by MACHINE_POE_CHIP (RTL8238C)" },
+	  .doc = "PSE chip: RTL8238C (named by MACHINE_POE_CHIP) or RTL8238B" },
 	{ .name = "output", .key = 'o', .arg = "FILE",
 	  .doc = "Write the generated C source here" },
+	{ .name = "raw",    .key = 'r',
+	  .doc = "Write the image itself to the output file, not a C array" },
 	{ 0 }
 };
-const char *argp_program_version = "poe_extract 0.3";
+const char *argp_program_version = "poe_extract 0.4";
 
 
 static error_t parse_opt(int key, char *arg, struct argp_state *state)
@@ -107,6 +124,9 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state)
 		break;
 	case 'o':
 		arguments->output = arg;
+		break;
+	case 'r':
+		arguments->raw = 1;
 		break;
 	default:
 		return ARGP_ERR_UNKNOWN;
@@ -346,6 +366,92 @@ static int write_c(const char *path, const char *input, const struct image *img,
 }
 
 
+/* The container as it is, for the data part of the flash image */
+static int write_raw(const char *path, const uint8_t *image, uint32_t len)
+{
+	char tmp[4096];
+	FILE *out;
+
+	if (snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) {
+		fprintf(stderr, "%s: path too long\n", path);
+		return 1;
+	}
+	out = fopen(tmp, "wb");
+	if (!out) {
+		perror(tmp);
+		return 1;
+	}
+	if (fwrite(image, 1, len, out) != len || fclose(out)) {
+		perror(tmp);
+		remove(tmp);
+		return 1;
+	}
+	if (rename(tmp, path)) {
+		perror(path);
+		remove(tmp);
+		return 1;
+	}
+	return 0;
+}
+
+
+/* SHA-256 (FIPS 180-4) of len bytes, as 64 lower-case hex digits */
+static void sha256_hex(const uint8_t *p, size_t len, char out[65])
+{
+	static const uint32_t k[64] = {
+		0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+		0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+		0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+		0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+		0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+		0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+		0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+		0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+	};
+	uint32_t h[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+			  0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
+	size_t total = ((len + 8) / 64 + 1) * 64;	/* with the padding */
+	uint8_t block[64];
+	uint32_t w[64], v[8], t1, t2;
+
+#define ROR(x, n)	(((x) >> (n)) | ((x) << (32 - (n))))
+	for (size_t off = 0; off < total; off += 64) {
+		for (size_t i = 0; i < 64; i++) {
+			size_t pos = off + i;
+
+			if (pos < len)
+				block[i] = p[pos];
+			else if (pos == len)
+				block[i] = 0x80;
+			else if (pos >= total - 8)
+				block[i] = (uint8_t)(((uint64_t)len * 8) >> (8 * (total - 1 - pos)));
+			else
+				block[i] = 0;
+		}
+		for (int i = 0; i < 16; i++)
+			w[i] = (uint32_t)block[4 * i] << 24 | (uint32_t)block[4 * i + 1] << 16
+			     | (uint32_t)block[4 * i + 2] << 8 | block[4 * i + 3];
+		for (int i = 16; i < 64; i++)
+			w[i] = w[i - 16] + (ROR(w[i - 15], 7) ^ ROR(w[i - 15], 18) ^ (w[i - 15] >> 3))
+			     + w[i - 7] + (ROR(w[i - 2], 17) ^ ROR(w[i - 2], 19) ^ (w[i - 2] >> 10));
+		memcpy(v, h, sizeof(v));
+		for (int i = 0; i < 64; i++) {
+			t1 = v[7] + (ROR(v[4], 6) ^ ROR(v[4], 11) ^ ROR(v[4], 25))
+			   + ((v[4] & v[5]) ^ (~v[4] & v[6])) + k[i] + w[i];
+			t2 = (ROR(v[0], 2) ^ ROR(v[0], 13) ^ ROR(v[0], 22))
+			   + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
+			memmove(v + 1, v, 7 * sizeof(v[0]));
+			v[4] += t1;
+			v[0] = t1 + t2;
+		}
+		for (int i = 0; i < 8; i++)
+			h[i] += v[i];
+	}
+#undef ROR
+	for (int i = 0; i < 8; i++)
+		sprintf(out + 8 * i, "%08x", h[i]);
+}
+
 int main(int argc, char **argv)
 {
 	struct arguments arguments = { 0 };
@@ -356,11 +462,12 @@ int main(int argc, char **argv)
 	size_t offset;
 	int index = 0;
 	int ret;
+	char sha[65];
 
 	argp_parse(&argp, argc, argv, 0, &index, &arguments);
 
 	if (!arguments.input || !arguments.chip || !arguments.output) {
-		fprintf(stderr, "usage: %s -i <vendor image> -c <chip> -o <output.c>\n",
+		fprintf(stderr, "usage: %s -i <vendor image> -c <chip> -o <output> [-r]\n",
 			argv[0]);
 		return 2;
 	}
@@ -387,8 +494,18 @@ int main(int argc, char **argv)
 	printf("Found %s PSE image at 0x%zx (%u bytes, sections %u+%u+%u+%u, checksum OK)\n",
 	       img->chip, offset, ctr.size, ctr.section[0], ctr.section[1],
 	       ctr.section[2], ctr.section[3]);
+	sha256_hex(data + offset, ctr.size, sha);
+	if (!strcmp(sha, img->known_sha256))
+		printf("SHA-256 %s: the known %s image\n", sha, img->chip);
+	else
+		printf("WARNING: SHA-256 %s is not the known %s image (%s).\n"
+		       "The image has a correct checksum, but it was not tried with this firmware.\n",
+		       sha, img->chip, img->known_sha256);
 
-	ret = write_c(arguments.output, arguments.input, img, offset, data, &ctr);
+	if (arguments.raw)
+		ret = write_raw(arguments.output, data + offset, ctr.size);
+	else
+		ret = write_c(arguments.output, arguments.input, img, offset, data, &ctr);
 	free(data);
 	return ret;
 }

@@ -12,7 +12,7 @@
 #define PSE_REG_RESET		0x1a
 #define PSE_REG_TYPE		0x1b
 #define PSE_REG_MEAS		0x30	/* + 4 * ch: bits 0-15 current, bits 16-30 voltage */
-#define PSE_REG_CHIPSET		0xe8	/* 2: the 8028-byte image (RTL8238C) */
+#define PSE_REG_CHIPSET		0xe8	/* 2: the 8028-byte image, else the 21164-byte one */
 #define PSE_REG_ARM		0xec	/* control/status of the download */
 #define PSE_REG_DOWNLOAD	0xf4	/* the image goes here in one write */
 
@@ -32,5 +32,11 @@ struct poe_cfg {
 extern __code const uint8_t poe_firmware[];
 extern __code const uint16_t poe_firmware_len;
 extern __code const struct poe_cfg poe_cfg;
+
+/* The stock firmware's second image, for a chip whose register 0xe8 does not
+ * read 2. The build puts it into the flash at POE_FW2_ADDR, outside the code
+ * banks (see the Makefile), and the driver reads it from there. */
+#define PSE_FW2_ID		0x0f	/* container id of that image */
+#define PSE_FW2_MAX		24576U	/* flash from POE_FW2_ADDR to the default configuration */
 
 #endif

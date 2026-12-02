@@ -4,7 +4,8 @@
  * The PSE has no firmware in its own flash: the vendor switch firmware keeps
  * the image in its flash and downloads it over I2C at every boot.
  * tools/poe_extract lifts that image out of the stock image and the build
- * links it in as poe_firmware[].
+ * links it in as poe_firmware[]. The stock image has a second image for the
+ * other chip of this family; the build puts it into the flash at POE_FW2_ADDR.
  *
  * The sequence follows the vendor firmware of the keepLiNK KP-9000-9XHPML-X
  * V1.2 (2M-PCB51-ML-V1.2, V100.9.25), which drives one RTL8238C at 0x20
@@ -16,8 +17,12 @@
  *   - Reset: 0x20 to 0x1a, wait, every channel off.
  *   - Arm: 03 00 00 00 to 0xec, wait, read 0xec; if bit 2 is clear,
  *     00 00 20 39 to 0x18, wait, 03 00 00 00 to 0xec again.
- *   - 0xe8 reads 2 when the chip wants the 8028-byte image, the one
- *     poe_extract takes for RTL8238C.
+ *   - 0xe8 says which image the chip wants: the 8028-byte one (poe_extract's
+ *     RTL8238C) when it reads 2, the 21164-byte one (poe_extract's RTL8238B)
+ *     for any other value. That is the vendor firmware's own choice (seen in
+ *     the KP-9000-9XHPML-X-AC V1.1 stock V100.9.9.1.7: a 32-bit compare with
+ *     2, then length 0x1f5c or 0x52ac), and units of one model come with
+ *     either chip: one reads 2, another reads 1 (register 0x1b 0x39).
  *   - The whole image to 0xf4 in one I2C write; the vendor firmware ignores
  *     the ACKs of the data bytes. Wait, read 0xec: bit 5 set = accepted.
  *   - Channel on/off: 2-bit mode field in register 0x12 (3 = on) and the
@@ -28,6 +33,15 @@
  * drain, with clock stretching, as the vendor firmware does for the arm and
  * image writes (it uses the I2C master only for the 4-byte register
  * accesses). Bus 0 (GPIO46 SCL, GPIO47 SDA) is the only bus supported.
+ *
+ * The second image has no room in a code bank. It is in the data part of the
+ * flash, as the container the vendor firmware has (16-byte header, payload,
+ * 4-byte checksum; see tools/poe_extract.c), and the driver reads it in
+ * pieces while the I2C transfer is open: the bus has no timeout, and the
+ * clock stays low between two bytes for as long as the read takes. The
+ * driver sends it only after it has checked the header and the checksum.
+ * This path was not run on hardware by the author of this change; the path
+ * of the 8028-byte image is the same as before.
  *
  * Selected by MACHINE_POE_CHIP == RTL8238C in the Makefile.
  */
@@ -42,6 +56,7 @@
 #include "rtl837x_regs.h"
 #include "rtl837x_pins.h"
 #include "rtl837x_common.h"
+#include "rtl837x_flash.h"
 #include "machine.h"
 #include "poe.h"
 
@@ -54,7 +69,10 @@
 
 #define I2C_RETRIES	10
 
+#define FW2_CHUNK	64	// a multiple of 4, as the checksum takes words
+
 extern __xdata uint8_t sfr_data[4];
+extern __xdata struct flash_region_t flash_region;
 
 static __xdata uint8_t gpio_dir[4];
 static __xdata uint8_t i2c_low;
@@ -67,6 +85,18 @@ static __xdata uint8_t pse_dev_a;
 static __xdata uint8_t pse_reg_a;
 static __xdata uint8_t pse_dev_p;	// pse_port() result
 static __xdata uint8_t pse_ch_p;
+// The second image in the flash
+static __xdata uint8_t fw2_buf[FW2_CHUNK];
+static __xdata uint16_t fw2_len;	// length of the container
+static __xdata uint16_t fw2_off;
+static __xdata uint8_t fw2_n;		// bytes in fw2_buf
+static __xdata uint8_t fw2_sum[4];
+static __xdata uint8_t fw2_ok;		// 1: the image in the flash is complete
+static __xdata uint8_t pse_img2;	// 1: the chip wants the second image
+// Result of the last bring-up, for poe_chip_show()
+static __xdata uint8_t st_step;		// 0: none, 1: type read, 2: 0xe8 read, 3: image accepted
+static __xdata uint8_t st_type;
+static __xdata uint8_t st_e8;
 
 
 /* --- I2C on GPIO46/47, open drain: the latches stay 0, the direction bits pull low --- */
@@ -362,17 +392,91 @@ void poe_get_port(void) __banked
 
 /* --- Image download --- */
 
-// poe_firmware[] to register 0xf4 in one transfer. Data bytes without an ACK
-// don't stop it, as in the vendor firmware.
+// The piece of the second image at fw2_off into fw2_buf, its length into fw2_n
+static void fw2_read(void)
+{
+	__xdata uint16_t left = fw2_len - fw2_off;
+
+	fw2_n = left > FW2_CHUNK ? FW2_CHUNK : (uint8_t)left;
+	flash_region.addr = POE_FW2_ADDR;
+	flash_region.addr += fw2_off;
+	flash_region.len = fw2_n;
+	flash_read_bulk(fw2_buf);
+}
+
+// Add fw2_buf to fw2_sum, a little-endian 32-bit sum of little-endian words
+static void fw2_add(void)
+{
+	__xdata uint8_t i, k, c;
+	__xdata uint16_t t;
+
+	for (i = 0; i < fw2_n; i++) {
+		c = fw2_buf[i];
+		for (k = i & 3; k < 4 && c; k++) {
+			t = (uint16_t)fw2_sum[k] + c;
+			fw2_sum[k] = (uint8_t)t;
+			c = t >> 8;
+		}
+	}
+}
+
+// Is the second image in the flash, and complete? Sets fw2_len.
+static bool fw2_check(void)
+{
+	__xdata uint8_t i;
+
+	fw2_len = 16;
+	fw2_off = 0;
+	fw2_read();
+	if (fw2_buf[0] || fw2_buf[1] || fw2_buf[2] != 0x39 || fw2_buf[3] != 0x82
+	    || fw2_buf[4] != PSE_FW2_ID || fw2_buf[5] || fw2_buf[14] || fw2_buf[15])
+		return false;
+	// Header, four sections and the checksum. A section is shorter than
+	// 32 KiB in every image seen; the test keeps the sum in 16 bits.
+	fw2_len = 20;
+	for (i = 6; i < 14; i += 2) {
+		if (fw2_buf[i + 1] & 0x80)
+			return false;
+		fw2_len += ((uint16_t)fw2_buf[i + 1] << 8) | fw2_buf[i];
+		if (fw2_len > PSE_FW2_MAX)
+			return false;
+	}
+	if (fw2_len & 3)
+		return false;
+
+	fw2_sum[0] = 0;
+	fw2_sum[1] = 0;
+	fw2_sum[2] = 0;
+	fw2_sum[3] = 0;
+	for (fw2_off = 0; fw2_off < fw2_len; fw2_off += FW2_CHUNK) {
+		fw2_read();
+		fw2_add();
+	}
+	if (fw2_sum[0] || fw2_sum[1] || fw2_sum[2] || fw2_sum[3])
+		return false;
+	return true;
+}
+
+// The image the chip asked for to register 0xf4 in one transfer. Data bytes
+// without an ACK don't stop it, as in the vendor firmware.
 static bool pse_write_image(void)
 {
 	__xdata uint16_t i;
+	__xdata uint8_t k;
 
 	pse_at(poe_cfg.i2c_dev_addr_base, PSE_REG_DOWNLOAD);
 	if (!pse_begin())
 		return false;
-	for (i = 0; i < poe_firmware_len; i++)
-		i2c_write_byte(poe_firmware[i]);
+	if (pse_img2) {
+		for (fw2_off = 0; fw2_off < fw2_len; fw2_off += FW2_CHUNK) {
+			fw2_read();
+			for (k = 0; k < fw2_n; k++)
+				i2c_write_byte(fw2_buf[k]);
+		}
+	} else {
+		for (i = 0; i < poe_firmware_len; i++)
+			i2c_write_byte(poe_firmware[i]);
+	}
 	i2c_stop();
 	return true;
 }
@@ -383,6 +487,7 @@ static bool poe_chip_init(void)
 	__xdata uint8_t port;
 	__xdata uint8_t tries;
 
+	st_step = 0;
 	if (!i2c_setup())
 		return false;
 
@@ -392,11 +497,17 @@ static bool poe_chip_init(void)
 		print_string("no answer, ");
 		return false;
 	}
+	st_type = pse_buf[0];
+	st_step = 1;
 	print_string("type 0x");
 	print_byte(pse_buf[0]);
 	print_string(", ");
 	if ((pse_buf[0] & 0x07) != 1 && (pse_buf[0] & 0x07) != 2)
 		return false;
+
+	// Look at the second image now: between the arm and the download the
+	// driver does nothing that the vendor firmware does not do
+	fw2_ok = fw2_check();
 
 	// Reset, then every port off
 	pse_set(0x20, 0, 0, 0);
@@ -422,15 +533,28 @@ static bool poe_chip_init(void)
 		pse_write(4);
 	}
 
-	// The chip says which image it wants; only the 8028-byte one is linked in
+	// The chip says which image it wants: 2 the 8028-byte one, any other
+	// value the 21164-byte one, as the vendor firmware decides. A read
+	// without an answer must not select an image.
 	pse_at(base, PSE_REG_CHIPSET);
-	pse_read();
-	if (pse_buf[0] != 2 || pse_buf[1] || pse_buf[2] || pse_buf[3]) {
-		print_string("0xe8=0x");
-		print_byte(pse_buf[0]);
-		print_string(" wants another image, ");
+	if (!pse_read()) {
+		print_string("no answer at 0xe8, ");
 		return false;
 	}
+	print_string("0xe8=0x");
+	print_byte(pse_buf[0]);
+	st_e8 = pse_buf[0];
+	st_step = 2;
+	pse_img2 = pse_buf[0] != 2 || pse_buf[1] || pse_buf[2] || pse_buf[3];
+	if (pse_img2 && !fw2_ok) {
+		print_string(", no second image in the flash, ");
+		return false;
+	}
+	print_string(", image ");
+	itoa_short(pse_img2 ? fw2_len : poe_firmware_len);
+	print_string(" bytes, ");
+	if (!fw2_ok)
+		print_string("second image missing, ");
 
 	if (!pse_write_image())
 		return false;
@@ -449,6 +573,7 @@ static bool poe_chip_init(void)
 		return false;
 	}
 	delay(2);
+	st_step = 3;
 
 	// All ports on, as the vendor firmware's default configuration
 	for (port = 0; port < POE_PORTS; port++)
@@ -456,11 +581,30 @@ static bool poe_chip_init(void)
 	return true;
 }
 
+void poe_chip_show(void) __banked
+{
+	print_string("Chip: ");
+	if (!st_step) {
+		print_string("no answer\n");
+		return;
+	}
+	print_string("type 0x");
+	print_byte(st_type);
+	if (st_step >= 2) {
+		print_string(", 0xe8=0x");
+		print_byte(st_e8);
+		print_string(", image ");
+		itoa_short(pse_img2 ? fw2_len : poe_firmware_len);
+		print_string(st_step == 3 ? " bytes loaded" : " bytes not loaded");
+	} else {
+		print_string(", no image loaded");
+	}
+	print_string(fw2_ok ? ", second image in flash ok\n" : ", second image in flash missing\n");
+}
+
 void poe_bringup(void) __banked
 {
-	print_string("\nPoE: loading RTL8238C firmware (");
-	itoa_short(poe_firmware_len);
-	print_string(" bytes): ");
+	print_string("\nPoE: loading RTL8238C firmware: ");
 
 	if (poe_chip_init())
 		print_string("ok, all ports on\n");

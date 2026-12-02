@@ -63,5 +63,6 @@ void poe_show(void) __banked
 	print_string("Total: ");
 	itoa_short((uint16_t)(total / 1000));
 	print_string(" W\n");
+	poe_chip_show();
 }
 #endif

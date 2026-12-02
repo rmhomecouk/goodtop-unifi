@@ -58,6 +58,11 @@ void poe_get_port(void) __banked;
 /* `poe show`: per-port table from poe_get_port() */
 void poe_show(void) __banked;
 
+/* The last line of `poe show`: what the driver found and did at the last
+ * bring-up. `poe show` only reads, so this is the way to see the result of a
+ * bring-up from a connection that the bring-up itself interrupts. */
+void poe_chip_show(void) __banked;
+
 #endif /* POE_PRESENT */
 
 #endif

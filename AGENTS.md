@@ -3,6 +3,10 @@
 - Read `doc/our-switches.md` before working on these targets. This is a fresh
   direct fork of Perkka2/goodtop-unifi, not the historical local checkout.
 - Keep main upstream-syncable; custom work is on custom/keeplink-dotx.
+- Before upstream syncs, fork changes or compilation, follow
+  [the fork maintenance runbook](doc/fork-maintenance.md). It defines branch
+  promotion, toolchain requirements, regression gates and immutable build bundles.
+  Never infer permission to merge, publish or deploy from a read-only update check.
 - Owner confirms both devices updated to the supplied v1.6.0/26900b1 firmware on
   2026-12-02. Read `doc/deployment-2026-12-02.md` for current evidence and
   `doc/integration-2026-12-02.md` for build/test results. No independent post-update

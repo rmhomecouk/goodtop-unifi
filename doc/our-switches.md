@@ -47,6 +47,9 @@ DOTX `06:0a:03:47:af:18`. Preserve their identity and existing VLAN management p
 
 ## Build and checks
 
+Agents must follow [fork maintenance and compilation](fork-maintenance.md) for
+future changes, upstream integrations, validation, packaging and promotion.
+
 ```sh
 MAKE=gmake sh tools/build_our_switches.sh SDCC_PREFIX=/path/to/patched/sdcc
 ```

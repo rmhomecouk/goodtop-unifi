@@ -154,7 +154,7 @@ uint16_t uf_inform_build(UF_X uint8_t * UF_X buf, UF_X uint16_t max) UF_BANKED;
 
 #if UF_PORT_SFP
 /* A power in units of 0.1 uW as dBm, in hundredths. No light is -40 dBm. */
-int16_t uf_dbm100(uint16_t raw);
+int16_t uf_dbm100(UF_X uint16_t raw);
 #endif
 
 #endif

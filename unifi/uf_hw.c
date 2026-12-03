@@ -1542,6 +1542,10 @@ static void status(void)
  * {"agent":"on|off|none","adopted":b,"gcm":b,"controller":"ip:port","cfg":"..",
  *  "inform":{"n","ok","fail"},"auth_fail","http","interval","trial":b,"rollbacks"}
  */
+extern __xdata uint8_t outbuf[];	/* the HTTP response under construction */
+extern __xdata uint16_t slen;
+void json_char_to_html(uint8_t c);
+
 static void json_ip4(__xdata const uint8_t * __xdata ip)
 {
 	for (h_i = 0; h_i < 4; h_i++) {

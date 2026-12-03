@@ -1544,7 +1544,20 @@ static void status(void)
  */
 extern __xdata uint8_t outbuf[];	/* the HTTP response under construction */
 extern __xdata uint16_t slen;
-void json_char_to_html(uint8_t c);
+
+/* Local copies: itoa16_html and json_char_to_html live in the httpd bank, and a
+ * call from this bank must not reach them without a bank switch */
+static void u16_json(uint16_t v)
+{
+	__xdata uint8_t d[5], n = 0;
+
+	do {
+		d[n++] = '0' + v % 10;
+		v /= 10;
+	} while (v);
+	while (n)
+		char_to_html(d[--n]);
+}
 
 static void json_ip4(__xdata const uint8_t * __xdata ip)
 {
@@ -1569,22 +1582,23 @@ void uf_send_json(void) __banked
 	str_code_to_html(",\"controller\":\"");
 	json_ip4(g_started ? uf_state.ctrl_ip : ctrl_ip);
 	char_to_html(':');
-	itoa16_html(g_started ? uf_state.ctrl_port : ctrl_port);
+	u16_json(g_started ? uf_state.ctrl_port : ctrl_port);
 	str_code_to_html("\",\"cfg\":\"");
 	for (h_i = 0; h_i < UF_CFGVER_LEN && uf_self.cfgversion[h_i]; h_i++)
-		json_char_to_html(uf_self.cfgversion[h_i]);
+		char_to_html(uf_self.cfgversion[h_i] >= 0x20 && uf_self.cfgversion[h_i] < 0x7f
+		    && uf_self.cfgversion[h_i] != '"' && uf_self.cfgversion[h_i] != '\\' ? uf_self.cfgversion[h_i] : '.');
 	str_code_to_html("\",\"inform\":{\"n\":");
-	itoa16_html(uf_agent.n_inform);
+	u16_json(uf_agent.n_inform);
 	str_code_to_html(",\"ok\":");
-	itoa16_html(uf_agent.n_ok);
+	u16_json(uf_agent.n_ok);
 	str_code_to_html(",\"fail\":");
-	itoa16_html(uf_agent.n_fail);
+	u16_json(uf_agent.n_fail);
 	str_code_to_html("},\"auth_fail\":");
-	itoa16_html(uf_agent.n_auth_fail);
+	u16_json(uf_agent.n_auth_fail);
 	str_code_to_html(",\"http\":");
-	itoa16_html(uf_agent.last_status);
+	u16_json(uf_agent.last_status);
 	str_code_to_html(",\"interval\":");
-	itoa16_html(uf_agent.interval);
+	u16_json(uf_agent.interval);
 	str_code_to_html(",\"trial\":");
 	bool_to_json(uf_agent.trial);
 	str_code_to_html(",\"rollbacks\":");

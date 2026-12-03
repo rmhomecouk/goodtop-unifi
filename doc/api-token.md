@@ -1,8 +1,8 @@
 # API token (design and UI mock-up)
 
-**Status: implemented on branch `feature/api-token`; host-tested, not flashed.** The
-firmware, web UI card and host simulator (`tools/httpd_sim.py`) all implement it.
-Nothing here has run on a switch.
+**Status: implemented on branch `feature/api-token`; host-tested and flashed to both
+switches (see "Hardware results").** The firmware, web UI card and host simulator
+(`tools/httpd_sim.py`) all implement it.
 
 ## Behaviour
 
@@ -53,6 +53,28 @@ prefix, longer, other-scheme, empty and missing tokens; every closed endpoint
 with a write token; query strings; read-only and write tokens on `/cmd`, a login
 being unrestricted, and a body arriving in a later segment. Making the endpoint
 check accept everything fails 3 of them. The rest of the host suite still passes.
+
+## Hardware results (2026-12-03)
+
+Built from `8e741a1`, flashed by the owner to both switches. Terminal test run by the
+owner (the token was typed by the owner, not by the assistant); only PASS/FAIL lines
+were kept. Both switches reported `v1.6.0-8e741a1` and a read-write token.
+
+| Check (each switch) | Result |
+|---|---|
+| Token reads `information.json`, `ports`, `vlanlist`, `traffic`, `stp`, `lldp`, `vlan`, `l2` | 200 |
+| No token, wrong token, last character changed | 401 |
+| `/config`, `/cmd_log`, `/flash.bin` with the token | 401 |
+| Web page with the token | 302 to login |
+| Write token runs `lldp show` | 200 |
+| Write token `passwd`, `token`, `history` | 400 "Needs a login" |
+| `/cmd` with no token | 401 |
+
+Owner also reports the token survived a reboot (configured and saved to flash).
+
+Not tested on hardware: a read-only token (host tests and simulator only), the System
+tab card, `/reset` and `/l2_del.json` with a token (they reboot or change the switch).
+No guess-rate limit exists, and the token travels over plain HTTP.
 
 ## Known limits
 

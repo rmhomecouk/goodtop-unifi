@@ -60,3 +60,26 @@ Read-only token on hardware (host tests and simulator only), the System-tab card
 real switches, `/reset` and `/l2_del.json` with a token, power-cut recovery, and
 everything listed as unchecked in [the 2026-12-02 deployment](deployment-2026-12-02.md).
 A related read-only device readback is in [readback-2026-12-02.md](readback-2026-12-02.md).
+
+## Addendum: Dashboard UniFi card (`58be433`)
+
+A UniFi card on the Dashboard shows adoption state, controller, config version,
+inform counters, last reply and auth failures, from the new read-only
+`GET /unifi.json` ([api.md](api.md)). Labels are greyed like the System card; the
+one-line summary shows only when the state needs explaining (not adopted, failing,
+trial, off, rollbacks).
+
+- Source `58be433` (images `rtlplayground-v1.6.0-58be433-*`), retained in
+  `/Users/rico/switch-firmwares/output/goodtop-20261203-58be433/`:
+  Keeplink `b28829d91235fc23b2342f70964a503d80e80d3103d9da8cf5c3e573543605da`,
+  DOTX `0860892bd437ed95986e062d2e89406458ae51e14951d9740a7ec53ec5df0d7b`.
+  XRAM 38772/49151.
+- Owner flashed both and reports the card visible. The assistant did not read back
+  the version of the final image.
+- Lesson: the first build (`b05d796`) cut `/unifi.json` off after the controller
+  address, because code in the agent's flash bank called `itoa16_html` and
+  `json_char_to_html`, which live in the httpd bank, without a bank switch. The host
+  tests do not build the agent and cannot catch this; only a flashed switch showed it.
+  Code in `unifi/` formats its own output, or calls only unbanked helpers.
+- `8e741a1` images are superseded as the installed build by `58be433`.
+

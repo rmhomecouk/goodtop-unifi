@@ -28,6 +28,7 @@ The following endpoints are supported:
  * /stp.json
  * /stpcnt.json
  * /storm.json
+ * /unifi.json (UniFi builds only; 404 otherwise)
  * /traffic.json
  * /vlan.json?vid=<VLANID>
  * /vlanlist.json
@@ -492,3 +493,25 @@ Array of port settings
 |----------|------------
 | `id` | The VLAN id
 | `name` | The VLAN name
+
+### /unifi.json
+
+Status of the UniFi agent, polled by the Dashboard's UniFi card. It is read-only,
+is on the API token's GET list and, unlike `unifi status` through `POST /cmd`,
+does not enter the command history. Builds without UniFi answer 404.
+
+```
+{"agent":"on","adopted":true,"gcm":true,"controller":"172.22.201.1:8080",
+ "cfg":"a41c9e07b2d3","inform":{"n":1204,"ok":1204,"fail":0},"auth_fail":0,
+ "http":200,"interval":10,"trial":false,"rollbacks":0}
+```
+| Property | Description
+|----------|------------
+| `agent` | `on`, `off` (`unifi off`) or `none` (never started)
+| `adopted` / `gcm` | Adopted by a controller / the channel uses AES-GCM
+| `controller` | Controller `ip:port` in use
+| `cfg` | Config version the switch applied last (empty when none)
+| `inform` | Informs sent, answered and failed since boot
+| `auth_fail`, `http` | Authentication failures and the last HTTP status of an inform (0 = none yet)
+| `interval` | Seconds between informs
+| `trial`, `rollbacks` | A new config is on trial; times the earlier config came back

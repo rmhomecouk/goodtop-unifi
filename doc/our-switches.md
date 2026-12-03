@@ -2,7 +2,8 @@
 
 Build/config reference for two non-PoE RTL8373 switches. Read the
 [current deployment handover](deployment-2026-12-03.md): both devices run the
-API-token build (`8e741a1`, v1.6.0), version read back through the token API. DOTX is
+API-token build (`8e741a1`, v1.6.0), version read back through the token API; then
+the Dashboard UniFi-card build (`58be433`, see the addendum there), owner-reported. DOTX is
 SW-MARCO. Adoption/profile state is not claimed; docs authorize no live changes.
 
 The [2026-12-02 integration record](integration-2026-12-02.md) covers upstream

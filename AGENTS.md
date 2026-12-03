@@ -8,17 +8,20 @@
   promotion, toolchain requirements, regression gates and immutable build bundles.
   Never infer permission to merge, publish or deploy from a read-only update check.
 - Owner flashed both devices with the API-token build (source `8e741a1`, v1.6.0) and
-  confirmed the token survived a reboot. Read `doc/deployment-2026-12-03.md` for current
+  confirmed the token survived a reboot, then with the Dashboard UniFi-card build
+  (source `58be433`, `GET /unifi.json`) and reports the card visible. Read `doc/deployment-2026-12-03.md` for current
   evidence (both report `v1.6.0-8e741a1` via the token API), `doc/api-token.md` for the
   feature, and `doc/deployment-2026-12-02.md` / `doc/integration-2026-12-02.md` for the
   earlier v1.6.0/26900b1 deployment and its build/test results.
 - `doc/readback-2026-12-02.md` records a read-only readback of the 26900b1 state (both
   reported it). Controller adoption and UniFi port profiles remain unchecked.
+- Code in `unifi/` must not call httpd-bank helpers (`itoa16_html`, `json_char_to_html`);
+  host tests cannot catch it. See the addendum in `doc/deployment-2026-12-03.md`.
 - API token: a token is not a login (status endpoints; with `rw` also non-credential
   console commands). Never send or store a token or password on the owner's behalf:
   provide a script they run. Do not test `/reset` or `/l2_del.json` with a token.
 - integration/goodtop-20261202 is merged into custom/keeplink-dotx.
-  Older abe89f0 and 26900b1 bundles and the current 8e741a1 token bundle are preserved
+  Older abe89f0 and 26900b1 bundles the 8e741a1 token bundle and the current 58be433 bundle are preserved
   separately.
 - DOTX is SW-MARCO, previously owner-confirmed working in UniFi with provisioning.
   Keeplink's older missing-adoption symptom is historical, not a current failure

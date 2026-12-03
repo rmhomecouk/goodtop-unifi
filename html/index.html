@@ -153,7 +153,7 @@ label.row span.lb{width:110px;flex:none;color:var(--fg2);font-size:13px}
 .port.up .ps{color:var(--pc);font-weight:600}
 .port.dis{opacity:.45;border-style:dashed}
 .badge{font-size:11px;font-weight:600;border-radius:10px;padding:1px 8px;background:var(--panel2);color:var(--fg2)}
-.badge.ok{color:var(--ok)}.badge.bad{color:var(--bad)}.badge.poe{color:var(--bad)}
+.badge.ok{color:var(--ok)}.badge.warn{color:var(--warn)}.badge.bad{color:var(--bad)}.badge.poe{color:var(--bad)}
 .port.poe:after{content:"";position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--bad)}
 .seg{display:inline-flex;border:1px solid var(--bd);border-radius:7px;overflow:hidden}
 .seg button{
@@ -270,6 +270,16 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
           <div class="scrollx"><table class="t" id="traffic">
             <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="c_link">Link</th><th class="num" data-i18n="d_txpps">TX pps</th><th class="num" data-i18n="d_rxpps">RX pps</th><th class="num" data-i18n="d_txbad">TX bad</th><th class="num" data-i18n="d_rxbad">RX bad</th></tr></thead>
             <tbody></tbody></table></div>
+        </div>
+        <div class="card" id="uf-card" hidden><h2 style="display:flex;justify-content:space-between;align-items:center"><span data-i18n="d_unifi">UniFi</span> <span class="badge" id="uf-badge">-</span></h2>
+          <p id="uf-sum" style="margin:0 0 10px"></p>
+          <table class="t" id="uf-rows">
+            <tr><td class="mut" data-i18n="uf_ctrl">Controller</td><td class="mono" id="uf-ctrl">-</td></tr>
+            <tr><td class="mut" data-i18n="uf_cfg">Config version</td><td class="mono" id="uf-cfg">-</td></tr>
+            <tr><td class="mut" data-i18n="uf_inf">Informs</td><td id="uf-inf">-</td></tr>
+            <tr><td class="mut" data-i18n="uf_last">Last reply</td><td id="uf-last">-</td></tr>
+            <tr><td class="mut" data-i18n="uf_auth">Auth failures</td><td id="uf-auth">-</td></tr>
+          </table>
         </div>
       </div>
     </section>

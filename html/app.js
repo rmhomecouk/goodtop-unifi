@@ -55,6 +55,27 @@ var LANG = {
         d_system: "System",
         d_traffic: "Traffic",
         d_traffic_h: "packets/s, live",
+        d_unifi: "UniFi",
+        uf_ctrl: "Controller",
+        uf_cfg: "Config version",
+        uf_inf: "Informs",
+        uf_last: "Last reply",
+        uf_auth: "Auth failures",
+        uf_none: "Not configured",
+        uf_none_s: "No controller is set. Use the console: unifi controller <ip>",
+        uf_off: "Agent off",
+        uf_off_s: "Turned off with \"unifi off\": this switch is not reporting to a controller.",
+        uf_pend: "Not adopted",
+        uf_pend_s: "Waiting at {c}. Adopt this switch in the UniFi Network app.",
+        uf_ok: "Adopted",
+        uf_bad: "No contact",
+        uf_bad_s: "The last inform to {c} failed. Check the controller address and the network.",
+        uf_trial: "On trial",
+        uf_trial_s: "A new controller config is on trial; it is undone if the controller stops answering.",
+        uf_rb: "Config reverted {n} time(s) after the controller stopped answering.",
+        uf_failed: "failed",
+        uf_noreply: "No reply",
+        uf_ok_n: "ok",
         d_txpps: "TX pps",
         d_rxpps: "RX pps",
         d_txbad: "TX bad",
@@ -3155,11 +3176,55 @@ function dashStatus() {
         r.cells[5].textContent = BigInt(p.rxB).toString();
     });
 }
+var ufNext = 0;
+
+function ufRender(u) {
+    var c = u.controller || "-",
+        st, cls, sum, rows = u.agent === "on";
+    if (u.agent === "none") st = "uf_none", cls = "", sum = t("uf_none_s");
+    else if (u.agent === "off") st = "uf_off", cls = "", sum = t("uf_off_s");
+    else if (!u.adopted) st = "uf_pend", cls = "warn", sum = t("uf_pend_s", {
+        c: c
+    });
+    else if (u.inform.n > 0 && u.http !== 200) st = "uf_bad", cls = "bad", sum = t("uf_bad_s", {
+        c: c
+    });
+    else if (u.trial) st = "uf_trial", cls = "warn", sum = t("uf_trial_s");
+    else st = "uf_ok", cls = "ok", sum = "";
+    if (u.adopted && u.rollbacks) sum += (sum ? " " : "") + t("uf_rb", {
+        n: u.rollbacks
+    });
+    $("uf-badge").textContent = t(st) + (u.adopted && u.gcm && st === "uf_ok" ? " \u00b7 AES-GCM" : "");
+    $("uf-badge").className = "badge " + cls;
+    $("uf-sum").textContent = sum;
+    $("uf-sum").hidden = !sum;
+    $("uf-rows").style.display = rows ? "" : "none";
+    $("uf-ctrl").textContent = c;
+    $("uf-cfg").textContent = u.cfg || "?";
+    $("uf-inf").textContent = u.inform.ok + " " + t("uf_ok_n") + " \u00b7 " + u.inform.fail + " " + t("uf_failed");
+    $("uf-last").textContent = !u.inform.n ? "-" : u.http ? "HTTP " + u.http : t("uf_noreply");
+    $("uf-auth").textContent = u.auth_fail;
+    $("uf-card").hidden = false;
+}
+
+function ufPoll() {
+    if (S.noUnifi || Date.now() < ufNext) return;
+    ufNext = Date.now() + 5000;
+    getJSON("/unifi.json").then(ufRender).catch(function(e) {
+        // A build without the agent answers 404: no card, and stop asking
+        if (/ 404$/.test(e.message)) S.noUnifi = true;
+    });
+}
 tabHooks.dash = {
     enter: function() {
-        pollInfo().catch(function() {})
+        ufNext = 0;
+        pollInfo().catch(function() {});
+        ufPoll();
     },
-    status: dashStatus,
+    status: function() {
+        dashStatus();
+        ufPoll();
+    },
 };
 
 var SPEEDS = [

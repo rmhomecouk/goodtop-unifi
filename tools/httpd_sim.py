@@ -85,6 +85,17 @@ last_called = int(time.time())
 started = int(time.time())
 
 sessions = set()
+# unifi_demo picks what /unifi.json reports; the console command "unifi demo <name>" changes it
+UNIFI_DEMOS = {
+    "adopted": dict(agent="on", adopted=True, gcm=True, controller="172.22.201.1:8080", cfg="a41c9e07b2d3", inform=dict(n=1204, ok=1204, fail=0), auth_fail=0, http=200, interval=10, trial=False, rollbacks=0),
+    "pending": dict(agent="on", adopted=False, gcm=False, controller="172.22.201.1:8080", cfg="", inform=dict(n=38, ok=38, fail=0), auth_fail=0, http=200, interval=10, trial=False, rollbacks=0),
+    "off": dict(agent="off", adopted=True, gcm=True, controller="172.22.201.1:8080", cfg="a41c9e07b2d3", inform=dict(n=0, ok=0, fail=0), auth_fail=0, http=0, interval=10, trial=False, rollbacks=0),
+    "none": dict(agent="none", adopted=False, gcm=False, controller="0.0.0.0:8080", cfg="", inform=dict(n=0, ok=0, fail=0), auth_fail=0, http=0, interval=10, trial=False, rollbacks=0),
+    "failing": dict(agent="on", adopted=True, gcm=True, controller="172.22.201.1:8080", cfg="a41c9e07b2d3", inform=dict(n=1210, ok=1204, fail=6), auth_fail=0, http=0, interval=10, trial=False, rollbacks=0),
+    "trial": dict(agent="on", adopted=True, gcm=True, controller="172.22.201.1:8080", cfg="b7f20d1189aa", inform=dict(n=1215, ok=1215, fail=0), auth_fail=0, http=200, interval=10, trial=True, rollbacks=0),
+    "reverted": dict(agent="on", adopted=True, gcm=True, controller="172.22.201.1:8080", cfg="a41c9e07b2d3", inform=dict(n=1330, ok=1328, fail=2), auth_fail=1, http=200, interval=10, trial=False, rollbacks=1),
+}
+unifi_demo = {"name": "adopted"}
 api_token = {"value": "", "rw": False}
 uploaded_config = None
 
@@ -117,6 +128,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/stpcnt.json": self._api_stpcnt,
             "/vlan.json": lambda: self._api_vlan(query),
             "/vlanlist.json": self._api_vlanlist,
+            "/unifi.json": self._api_unifi,
         }
 
     def _send(self, status, body=b"", content_type="text/plain",
@@ -374,6 +386,7 @@ class Handler(SimpleHTTPRequestHandler):
             "lag": self._parse_lag,
             "laghash": self._parse_laghash,
             "token": self._parse_token,
+            "unifi": self._parse_unifi,
         }
 
     def remove_vlan(self, id):
@@ -562,6 +575,15 @@ class Handler(SimpleHTTPRequestHandler):
         api_token["value"] = pieces[1]
         api_token["rw"] = len(pieces) > 2 and pieces[2] == "rw"
         return b"API token set, " + (b"read and write" if api_token["rw"] else b"read only")
+
+    def _parse_unifi(self, pieces):
+        if len(pieces) > 2 and pieces[1] == "demo" and pieces[2] in UNIFI_DEMOS:
+            unifi_demo["name"] = pieces[2]
+            return b"httpd_sim: /unifi.json now shows '" + pieces[2].encode() + b"'"
+        return b"httpd_sim: unifi demo " + b"|".join(k.encode() for k in UNIFI_DEMOS)
+
+    def _api_unifi(self):
+        return UNIFI_DEMOS[unifi_demo["name"]]
 
     def _parse_dns(self,pieces):
         global state

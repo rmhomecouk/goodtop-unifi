@@ -20,8 +20,8 @@ static uint8_t defkey[16];
 static uint8_t authkey[16];
 static const char *AUTHKEY_HEX = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
-static uint8_t req[8192];
-static char plain[8192];
+static uint8_t req[UF_BUF_SIZE + 1];	/* a whole request and the end */
+static char plain[UF_BUF_SIZE + 1];
 static uint8_t last_iv[16];
 static int last_flags;
 
@@ -156,6 +156,65 @@ static void confirm_cfg(void)
 	CHECK(!uf_agent.trial);
 }
 
+#if UF_PORT_SFP
+/* An empty cage reports that and no module data */
+static void inform_sfp_empty(void)
+{
+	static uint8_t out[UF_TX_SIZE];
+	uint16_t n;
+
+	memset(&uf_tele, 0, sizeof(uf_tele));
+	strcpy(uf_tele.sfp_vendor, "STALE");
+	n = uf_inform_build(out, sizeof(out) - 1);
+	CHECK(n > 0);
+	out[n] = 0;
+	CHECK(strstr((char *)out, "\"speed_caps\":[1000,2500,10000],\"sfp_found\":false,"));
+	CHECK(!strstr((char *)out, "sfp_vendor"));
+	memset(&uf_tele, 0, sizeof(uf_tele));
+}
+
+/* The transceiver codes give the text for UniFi: the 10G codes first, then
+ * the cable, then Ethernet. A module without a known code gets no entry. */
+static void inform_sfp_compliance(void)
+{
+	static const struct { uint8_t id[3]; const char *text; } c[] = {
+		{ { 0x10, 0x01, 0x00 }, "10GBASE-SR" },
+		{ { 0x20, 0x00, 0x00 }, "10GBASE-LR" },
+		{ { 0x40, 0x00, 0x00 }, "10GBASE-LRM" },
+		{ { 0x80, 0x00, 0x00 }, "10GBASE-ER" },
+		{ { 0x00, 0x00, 0x04 }, "DAC" },
+		{ { 0x00, 0x01, 0x08 }, "Active cable" },
+		{ { 0x00, 0x01, 0x00 }, "1000BASE-SX" },
+		{ { 0x00, 0x02, 0x00 }, "1000BASE-LX" },
+		{ { 0x00, 0x04, 0x00 }, "1000BASE-CX" },
+		{ { 0x00, 0x08, 0x00 }, "1000BASE-T" },
+		{ { 0x00, 0x10, 0x00 }, "100BASE-LX" },
+		{ { 0x00, 0x20, 0x00 }, "100BASE-FX" },
+		{ { 0x00, 0x00, 0x00 }, NULL },
+		{ { 0x0f, 0xc0, 0xf3 }, NULL },	/* bits with another meaning */
+	};
+	static uint8_t out[UF_TX_SIZE];
+	char want[64];
+	uint16_t n;
+
+	for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+		memset(&uf_tele, 0, sizeof(uf_tele));
+		uf_tele.sfp_found = 1;
+		memcpy(uf_tele.sfp_id, c[i].id, 3);
+		n = uf_inform_build(out, sizeof(out) - 1);
+		CHECK(n > 0);
+		out[n] = 0;
+		if (c[i].text) {
+			snprintf(want, sizeof(want), "\"sfp_serial\":\"\",\"sfp_compliance\":\"%s\",", c[i].text);
+			CHECK(strstr((char *)out, want));
+		} else {
+			CHECK(!strstr((char *)out, "sfp_compliance"));
+		}
+	}
+	memset(&uf_tele, 0, sizeof(uf_tele));
+}
+#endif
+
 /* Every port named to the limit and every counter at its maximum still has
  * to fit the transmit buffer, or the device would stop informing */
 static void inform_worst_case(void)
@@ -189,6 +248,14 @@ static void inform_worst_case(void)
 #endif
 		memset(uf_live.name[i], '"', UF_NAME_LEN - 1);	/* escaped: two bytes each */
 	}
+#if UF_PORT_SFP
+	memset(uf_tele.sfp_vendor, '"', UF_SFP_STR_LEN - 1);
+	uf_tele.sfp_vendor[UF_SFP_STR_LEN - 1] = 0;
+	memcpy(uf_tele.sfp_part, uf_tele.sfp_vendor, UF_SFP_STR_LEN);
+	memcpy(uf_tele.sfp_serial, uf_tele.sfp_vendor, UF_SFP_STR_LEN);
+	uf_tele.sfp_id[0] = 0;
+	uf_tele.sfp_id[2] = 0x08;	/* the longest text */
+#endif
 	/* what uf_agent leaves for the JSON: HTTP header, TNBU header, GCM tag */
 	n = uf_inform_build(big, UF_TX_SIZE - UF_HTTP_HDR_MAX - UF_TNBU_HDR - 16);
 	CHECK(n > 0);
@@ -265,6 +332,15 @@ static void pending_and_adoption(void)
 	CHECK(strstr(strstr(plain, "\"port_idx\":4,"), "\"autoneg\":") == strstr(strstr(plain, "\"port_idx\":4,"), "\"autoneg\":true,\"mac_table\""));
 	CHECK(strstr(plain, "\"num_port\":" NPORTS_STR ","));
 	CHECK(strstr(plain, "\"port_poe\":false"));
+#if UF_PORT_SFP
+	/* the module in the cage is reported with the SFP+ port, and only there */
+	CHECK(strstr(plain, "\"media\":\"SFP+\",\"max_speed\":10000,\"speed_caps\":[1000,2500,10000],"
+			    "\"sfp_found\":true,\"sfp_vendor\":\"D-LINK\",\"sfp_part\":\"DEM-311GT\","
+			    "\"sfp_serial\":\"E60\\\"R28\",\"sfp_compliance\":\"1000BASE-SX\","));
+	CHECK(!strstr(strstr(plain, "\"sfp_found\"") + 1, "\"sfp_found\""));
+#else
+	CHECK(!strstr(plain, "sfp_found"));
+#endif
 #if UF_POE_PORTS
 	CHECK(strstr(plain, "\"port_idx\":1,\"name\":\"Port 1\""));
 	CHECK(strstr(plain, "\"port_poe\":true,\"poe_caps\":3"));
@@ -1396,6 +1472,10 @@ void test_agent(void)
 	ut_unhex("ba86f2bbe107c7c57eb5f2690775c712", defkey, 16);
 	ut_unhex(AUTHKEY_HEX, authkey, 16);
 	build_messages();
+#if UF_PORT_SFP
+	inform_sfp_empty();
+	inform_sfp_compliance();
+#endif
 	inform_worst_case();
 	discovery_golden();
 	request_header();

@@ -85,6 +85,8 @@ struct uf_tmac {
 	uint8_t vlan[2];	/* big endian */
 };
 
+#define UF_SFP_STR_LEN	17	/* 16 characters of the EEPROM field and the end */
+
 struct uf_tele {
 	struct uf_tport p[UF_NPORTS];
 	struct uf_tlldp lldp[UF_LLDP_MAX];
@@ -105,6 +107,17 @@ struct uf_tele {
 	uint8_t cast[UF_NPORTS][4][8];
 #if UF_POE_PORTS
 	uint16_t poe_budget;	/* watts the power supply has for PoE, 0 = not reported */
+#endif
+#if UF_PORT_SFP
+	/* The module in the cage of UF_PORT_SFP, from its EEPROM: text without
+	 * the padding, "" when the module does not give it */
+	uint8_t sfp_found;
+	char sfp_vendor[UF_SFP_STR_LEN];
+	char sfp_part[UF_SFP_STR_LEN];
+	char sfp_serial[UF_SFP_STR_LEN];
+	/* Bytes 3, 6 and 8 of the EEPROM: the transceiver codes of SFF-8472 for
+	 * 10G Ethernet, for Ethernet and for the cable. All 0 when not read. */
+	uint8_t sfp_id[3];
 #endif
 };
 

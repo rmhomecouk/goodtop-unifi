@@ -216,7 +216,7 @@ VERSION_NAME = $(VERSION_EXTENSION)
 # and the "version" command show the name, the board and that version.
 # The version follows the commits, see "Versions" in README.md: a commit that
 # changes it also adds its entry to CHANGELOG-goodtop-unifi.md.
-GT_VERSION = 1.6.0
+GT_VERSION = 1.7.0
 ifneq ($(UNIFI_MODEL),)
 	VERSION_EXTENSION = v$(GT_VERSION)-$(GIT_VERSION)
 	VERSION_NAME = goodtop-unifi $(MACHINE_PCB_NAME) $(VERSION_EXTENSION)

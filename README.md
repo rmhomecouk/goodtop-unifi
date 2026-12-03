@@ -79,7 +79,7 @@ A function that is not available has one of these causes:
 | Port isolation | 🟡 Setting tested | No traffic was measured. |
 | Egress rate limit for a port | 🟡 Setting tested | No traffic was measured. |
 | Storm control for a port | 🟡 Setting tested | No traffic was measured. |
-| SFP+ port with a module | ⚪ No equipment |  |
+| SFP+ port with a module | ⚪ No equipment | The switch finds a module and reads its data. A link needs a second module and a fibre. |
 | Flow control | 🔴 Not available | The firmware function is missing. |
 | Link aggregation | 🔴 Not available | There is no equipment for the test. The switch accepts the setting. The ports stay separate. |
 | Port security | 🔴 Not available | The firmware function is missing. |
@@ -123,7 +123,8 @@ A function that is not available has one of these causes:
 | Temperature | 🟢 Tested |  |
 | Overheating flag (chip at 100 °C or more) | 🟢 Tested | The flag arrives. It was not tested at 100 °C. |
 | Counters for dropped packets | 🔴 Not available | The chip counter is not identified. UniFi shows 0. |
-| Data of the SFP+ module | 🔴 Not available | There is no equipment for the test. |
+| Data of the SFP+ module: vendor, part number, serial number, standard | 🔵 Simulator only | UniFi shows the data on the "SFP" tab of its Ports page. UniFi shows this tab only when an SFP+ port has a link. On the switch, the firmware read a D-Link DEM-311GT correctly. |
+| Temperature and optical power of the SFP+ module | 🔴 Not available | The agent does not send them. The module for the test does not measure them. |
 | Events and alerts in the UniFi log | 🔴 Not available | The cause of a log entry in UniFi is not known. |
 
 ### Commands from UniFi

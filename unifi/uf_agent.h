@@ -17,7 +17,7 @@
 #if UF_NPORTS <= 5
 #define UF_TX_SIZE	7680
 #else
-#define UF_TX_SIZE	12544
+#define UF_TX_SIZE	12800
 #endif
 #endif
 /*

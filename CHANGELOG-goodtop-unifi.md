@@ -7,6 +7,18 @@ The rules are in "Versions" in [README.md](README.md). The versions up to 1.5.1 
 afterwards, from the commits. The images built from those commits all report 1.0.0, with the
 commit after it.
 
+## 1.7.0 - 2026-12-03
+
+- The agent reports the module in the SFP+ port to UniFi: vendor, part number, serial number and
+  the standard, for example `1000BASE-SX`. UniFi shows them on the "SFP" tab of its Ports page.
+  UniFi shows this tab only when an SFP+ port has a link.
+- This was tested with the simulated switch and the test controller. On the GT-AFGW-SWTG218ANS, the
+  firmware 1.6.0 read a D-Link DEM-311GT correctly. The agent of 1.7.0 was not run on the switch.
+- The buffer for the status message is 256 bytes larger.
+- The firmware contains RTLPlayground up to `fbcd8ae`. RTLPlayground changed how a board gives its
+  SFP ports and its external PHYs. The firmware with these changes was built for all boards that
+  name a model. It was not run on a switch.
+
 ## 1.6.0 - 2026-12-01
 
 - PoE controllers that want the second image of the stock firmware (RTL8238B) get that image. Before,

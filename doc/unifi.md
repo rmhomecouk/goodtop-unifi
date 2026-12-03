@@ -63,6 +63,13 @@ In the ten-port shapes:
 - UniFi port 10 is the SFP+ port. The agent applies its VLANs and its name. The agent reports its
   link state, speed and counters. The SFP+ port has no copper PHY, thus the disable setting has no
   effect.
+- The agent reports the module in the SFP+ port: `sfp_found`, and for a module `sfp_vendor`,
+  `sfp_part`, `sfp_serial` and `sfp_compliance`. The firmware reads the first three when the module
+  comes. The agent reads the transceiver codes (bytes 3, 6 and 8 of the EEPROM) one time for each
+  module. `sfp_compliance` is the first standard that these codes name: a 10GBASE standard, then
+  `DAC` or `Active cable`, then a 1000BASE or 100BASE standard. A module that names none has no
+  `sfp_compliance`. UniFi shows the data on the "SFP" tab of its Ports page. UniFi shows this tab
+  only when an SFP+ port has a link.
 
 ### Boards that name a model
 

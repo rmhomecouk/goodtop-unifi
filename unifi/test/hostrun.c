@@ -106,6 +106,18 @@ void uh_telemetry(void)
 		uf_tele.p[i].full_duplex = 1;
 		uf_tele.forced[i] = (uf_live.link[i] & UF_LK_MASK) != 0;
 	}
+#if UF_PORT_SFP
+	/* a module in the cage */
+	uf_tele.sfp_found = 1;
+	strcpy(uf_tele.sfp_vendor, "D-LINK");
+	strcpy(uf_tele.sfp_part, "DEM-311GT");
+	strcpy(uf_tele.sfp_serial, "E60R28C000079");
+	uf_tele.sfp_id[1] = 0x01;	/* 1000BASE-SX */
+	if (getenv("SFP_UP")) {	/* with a link, UniFi shows the SFP tab of its Ports page */
+		uf_tele.p[UF_PORT_SFP - 1].up = 1;
+		uf_tele.p[UF_PORT_SFP - 1].speed = 1000;
+	}
+#endif
 }
 void uh_reboot(void) { printf("[%4u] reboot\n", uh_uptime()); }
 void uh_locate(uint8_t on) { locating = on; printf("[%4u] locate %u\n", uh_uptime(), on); }

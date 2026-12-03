@@ -376,6 +376,50 @@ static void tele_sys(void)
 		uf_tele.cpu++;
 }
 
+#if UF_PORT_SFP
+extern __xdata uint8_t sfp_pins_last;
+extern __xdata char sfp_module_vendor[2][17];
+extern __xdata char sfp_module_model[2][17];
+extern __xdata char sfp_module_serial[2][17];
+extern __xdata uint8_t sfp_buf[16];
+
+/* The module in the cage of UF_PORT_SFP. sfp.c reads the EEPROM when the
+ * module comes; bit 0 of a slot's nibble in sfp_pins_last is set while the
+ * cage is empty. The transceiver codes are read here, once for each module:
+ * a module that comes, or one with another serial number. */
+static void tele_sfp(void)
+{
+	static __xdata uint8_t have_id;
+
+	h_l = log_port(UF_PORT_SFP);
+	uf_tele.sfp_found = 0;
+	if (h_l != 0xff && port_to_sds_usage(h_l) == SDS_SFP) {
+		h_l = (uint8_t)port_to_sds(h_l);
+		if (!(sfp_pins_last & (0x1 << (h_l << 2))))
+			uf_tele.sfp_found = 1;
+	}
+	if (!uf_tele.sfp_found) {
+		have_id = 0;
+		return;
+	}
+	if (!have_id || memcmp(uf_tele.sfp_serial, sfp_module_serial[h_l], UF_SFP_STR_LEN - 1)) {
+		memset(uf_tele.sfp_id, 0, sizeof(uf_tele.sfp_id));
+		have_id = sfp_read_block(h_l, 0, 16);
+		if (have_id) {
+			uf_tele.sfp_id[0] = sfp_buf[3];
+			uf_tele.sfp_id[1] = sfp_buf[6];
+			uf_tele.sfp_id[2] = sfp_buf[8];
+		}
+	}
+	memcpy(uf_tele.sfp_vendor, sfp_module_vendor[h_l], UF_SFP_STR_LEN);
+	memcpy(uf_tele.sfp_part, sfp_module_model[h_l], UF_SFP_STR_LEN);
+	memcpy(uf_tele.sfp_serial, sfp_module_serial[h_l], UF_SFP_STR_LEN);
+	uf_tele.sfp_vendor[UF_SFP_STR_LEN - 1] = 0;
+	uf_tele.sfp_part[UF_SFP_STR_LEN - 1] = 0;
+	uf_tele.sfp_serial[UF_SFP_STR_LEN - 1] = 0;
+}
+#endif
+
 #if UF_POE_PORTS
 /* PoE state of UniFi port h_i + 1. PoE port n is front-panel port n, as UniFi
  * port n is. Kept apart from uh_telemetry and without a port pointer, which
@@ -563,6 +607,9 @@ void uh_telemetry(void) __banked
 	tele_lldp();
 	tele_macs();
 	tele_sys();
+#if UF_PORT_SFP
+	tele_sfp();
+#endif
 }
 
 /*

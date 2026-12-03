@@ -60,7 +60,7 @@ The work is in the agent. The "Firmware" column tells if the firmware has the fu
 |---|---|---|---|---|
 | Flow control | Seen. The key is `switch.port.N.flowctrl`. It comes from the global switch settings. | No. The firmware reads if pause was negotiated. The firmware cannot set pause. The PHY always advertises pause. | | The feature needs new firmware work first. |
 | Link aggregation | Seen. The keys are `switch.port.N.opmode=aggregate` and `switch.port.N.lag=<group>` on every member. The controller sends them when the inform claims `max_aggregate_sessions` and the LACP bit (`0x2000`). | `lag`, `laghash`, `lacp` | Simulator for the keys. Needs equipment for traffic. The equipment is a second device that does LACP on two ports. | UniFi shows an aggregate as one port. The port report must match. |
-| SFP+ module data | The web interface code has these field names: `sfp_vendor`, `sfp_part`, `sfp_serial`, `sfp_rev`, `sfp_compliance`, `sfp_temperature`, `sfp_voltage`, `sfp_current`, `sfp_txpower`, `sfp_rxpower`. The agent does not send them to the controller yet. | `sfp` reads the module. | Simulator for the display. Needs equipment. The equipment is an SFP+ module. | The SFP+ port itself is also not tested with a module. |
+| SFP+ module data | The web interface code has these field names: `sfp_vendor`, `sfp_part`, `sfp_serial`, `sfp_rev`, `sfp_compliance`, `sfp_temperature`, `sfp_voltage`, `sfp_current`, `sfp_txpower`, `sfp_rxpower`. Done in 1.7.0 for `sfp_found`, `sfp_vendor`, `sfp_part`, `sfp_serial` and `sfp_compliance`. The agent does not send the others. | `sfp` reads the module. The web interface of the firmware reads temperature, voltage, current and power when the module measures them. | Simulator for the display: done. For the measured values, the test needs a module that measures them. | UniFi shows the "SFP" tab of its Ports page only when an SFP+ port has a link. |
 | Drop counters | The agent sends `rx_dropped` and `tx_dropped` as 0. | The chip counter is not identified. In the counter layout of other Realtek switch chips, counter 8 is the discards on the way out. In that layout, counter 9 is the discards on the way in. On the switch, counter 8 was 20 on the uplink port and 0 on an access point port. This is not confirmed. | Free port, with traffic that the switch must drop. | |
 
 ## Checked on 30 Nov 2026
@@ -188,7 +188,8 @@ These functions exist. They are not fully tested on hardware.
 | Spanning tree: STP, off, priority, off for one port | Simulator only | Free ports. Do not change the spanning tree mode of the live network without warning. |
 | Port isolation, egress rate limit, storm control | The setting is applied. No traffic was measured. | Free ports with two computers. |
 | Fixed speed and duplex | The setting is applied. No device was connected. | Free port with a computer. |
-| SFP+ port | Not tested | Needs equipment. The equipment is an SFP+ module and a link partner. |
+| SFP+ port | The switch finds a module and reads its data. No link was made. | Needs equipment. The equipment is a second module and a fibre. |
+| Module data in UniFi | Simulator only | On the switch, with a module in the SFP+ port. Without a link, open the address of the "SFP" tab directly: `/manage/default/ports/sfp`. |
 
 ## Work that makes other boards possible
 

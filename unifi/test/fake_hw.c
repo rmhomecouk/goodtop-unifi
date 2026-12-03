@@ -109,6 +109,13 @@ uint8_t uh_ip(uint8_t *ip)
 
 void uh_telemetry(void)
 {
+#if UF_PORT_SFP
+	uf_tele.sfp_found = 1;
+	strcpy(uf_tele.sfp_vendor, "D-LINK");
+	strcpy(uf_tele.sfp_part, "DEM-311GT");
+	strcpy(uf_tele.sfp_serial, "E60\"R28");	/* the quote must be escaped */
+	uf_tele.sfp_id[1] = 0x01;
+#endif
 	memset(uf_tele.lldp, 0, sizeof(uf_tele.lldp));
 	uf_tele.cpu = 37;
 	uf_tele.mem = 85;

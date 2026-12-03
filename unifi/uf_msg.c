@@ -308,6 +308,51 @@ static void more(UF_X uint8_t i)
 	key("tx_broadcast"); u64(uf_tele.cast[i][UF_TC_TX_BCAST]);
 }
 
+#if UF_PORT_SFP
+static UF_C const char * UF_X w_comp;
+
+/* The module in the SFP+ cage. Outside port_entry() for the same reason as
+ * autoneg(). */
+static void sfp_module(void)
+{
+	key("sfp_found"); bool_(uf_tele.sfp_found);
+	if (!uf_tele.sfp_found)
+		return;
+	key("sfp_vendor"); put('"'); xstr(uf_tele.sfp_vendor); put('"');
+	key("sfp_part"); put('"'); xstr(uf_tele.sfp_part); put('"');
+	key("sfp_serial"); put('"'); xstr(uf_tele.sfp_serial); put('"');
+	/* The first standard that the module names, the fastest first. A module
+	 * that names none gets no entry, and UniFi shows "-". */
+	if (uf_tele.sfp_id[0] & 0x10)
+		w_comp = "10GBASE-SR";
+	else if (uf_tele.sfp_id[0] & 0x20)
+		w_comp = "10GBASE-LR";
+	else if (uf_tele.sfp_id[0] & 0x40)
+		w_comp = "10GBASE-LRM";
+	else if (uf_tele.sfp_id[0] & 0x80)
+		w_comp = "10GBASE-ER";
+	else if (uf_tele.sfp_id[2] & 0x04)
+		w_comp = "DAC";
+	else if (uf_tele.sfp_id[2] & 0x08)
+		w_comp = "Active cable";
+	else if (uf_tele.sfp_id[1] & 0x01)
+		w_comp = "1000BASE-SX";
+	else if (uf_tele.sfp_id[1] & 0x02)
+		w_comp = "1000BASE-LX";
+	else if (uf_tele.sfp_id[1] & 0x04)
+		w_comp = "1000BASE-CX";
+	else if (uf_tele.sfp_id[1] & 0x08)
+		w_comp = "1000BASE-T";
+	else if (uf_tele.sfp_id[1] & 0x10)
+		w_comp = "100BASE-LX";
+	else if (uf_tele.sfp_id[1] & 0x20)
+		w_comp = "100BASE-FX";
+	else
+		return;
+	key("sfp_compliance"); cstr(w_comp);
+}
+#endif
+
 static void port_entry(UF_X uint8_t i)
 {
 	UF_X struct uf_tport * UF_X p = &uf_tele.p[i];
@@ -328,9 +373,10 @@ static void port_entry(UF_X uint8_t i)
 	key("is_uplink"); bool_(uf_self.uplink == i + 1);
 	lit(",\"flowctrl_rx\":false,\"flowctrl_tx\":false");
 #if UF_PORT_SFP
-	if (i + 1 == UF_PORT_SFP)
+	if (i + 1 == UF_PORT_SFP) {
 		lit(",\"media\":\"SFP+\",\"max_speed\":10000,\"speed_caps\":[1000,2500,10000]");
-	else
+		sfp_module();
+	} else
 #endif
 #if UF_PORT_DUMMY
 	if (i + 1 == UF_PORT_DUMMY)

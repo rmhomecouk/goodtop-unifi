@@ -17,8 +17,21 @@ transmit and receive power, and a `10GBASE-T` label rule (see [unifi.md](unifi.m
 - Owner's UniFi SFP tab, port 9: `PACBTECH` `PAC-10G-T`, serial `GW261198`, 10 GbE,
   temperature 51.25 °C, output -3.01 dBm, input -2.01 dBm, 3.37 V, 6 mA. UniFi accepts the
   number format.
-- Compliance shows `10GBASE-SR`, not `10GBASE-T`. The likely reason is that the module's
-  EEPROM describes it as SR and names neither the copper code nor an RJ45 connector. The
-  bytes were not read, so this is not confirmed.
-- Voltage, current and transmit power are probably fixed values on this copper module.
+- Compliance shows `10GBASE-SR`, not `10GBASE-T`, because the copper module's EEPROM says
+  so (see the ID bytes below). The owner chose to report what the chip says, with no
+  per-module exception.
+- Two `sfp` readings gave the same voltage, current, transmit and receive power, while the
+  temperature changed. Treat those four as fixed values on this module.
 - Not checked: web server responsiveness over time, and a DAC on this build.
+
+## The module's ID bytes
+
+`sfp` now prints bytes 0 to 63 of the EEPROM (build `4e010a2`, v1.7.0, DOTX image
+`6a2460c80687254bebf60a6f92748f531cb3834d82df9469892dfcde247bc937`, bundle
+`output/goodtop-20261203-4e010a2/`). The assistant uploaded it to SW-MARCO at the owner's
+request; the owner's `sfp` output has the new lines.
+
+- Byte 2 connector `07` (LC), byte 3 `10` (10GBASE-SR), byte 36 `00` (no extended code),
+  byte 12 `67` (10G), bytes 60-61 `03 52` (850 nm).
+- Seller listing shown by the owner: `PAC-10G-T`, 10G copper RJ45, 30 m.
+- The Keeplink was not flashed with `099b304` or `4e010a2`.

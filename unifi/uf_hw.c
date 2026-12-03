@@ -36,6 +36,7 @@
 #include "uf_http.h"
 #include "uf_glue.h"
 #include "rtl837x_lldp.h"
+#include "page_impl.h"
 #include "rtl837x_stp.h"
 #include "syslog.h"
 #include "ntp.h"
@@ -1533,6 +1534,58 @@ static void status(void)
 	itoa_short(uf_t_open_max); write_char('/');
 	itoa_short(uf_t_apply_max);
 	write_char('\n');
+}
+
+/*
+ * GET /unifi.json for the dashboard card. A polled status that does not touch
+ * the command history, which is why the "unifi status" command is not used.
+ * {"agent":"on|off|none","adopted":b,"gcm":b,"controller":"ip:port","cfg":"..",
+ *  "inform":{"n","ok","fail"},"auth_fail","http","interval","trial":b,"rollbacks"}
+ */
+static void json_ip4(__xdata const uint8_t * __xdata ip)
+{
+	for (h_i = 0; h_i < 4; h_i++) {
+		if (h_i)
+			char_to_html('.');
+		itoa_html(ip[h_i]);
+	}
+}
+
+void uf_send_json(void) __banked
+{
+	__xdata uint8_t adopted = g_started && (uf_state.flags & UF_SF_ADOPTED);
+
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	str_code_to_html("{\"agent\":\"");
+	str_code_to_html(!g_started ? "none" : (uf_agent.enabled ? "on" : "off"));
+	str_code_to_html("\",\"adopted\":");
+	bool_to_json(adopted);
+	str_code_to_html(",\"gcm\":");
+	bool_to_json(adopted && (uf_state.flags & UF_SF_GCM));
+	str_code_to_html(",\"controller\":\"");
+	json_ip4(g_started ? uf_state.ctrl_ip : ctrl_ip);
+	char_to_html(':');
+	itoa16_html(g_started ? uf_state.ctrl_port : ctrl_port);
+	str_code_to_html("\",\"cfg\":\"");
+	for (h_i = 0; h_i < UF_CFGVER_LEN && uf_self.cfgversion[h_i]; h_i++)
+		json_char_to_html(uf_self.cfgversion[h_i]);
+	str_code_to_html("\",\"inform\":{\"n\":");
+	itoa16_html(uf_agent.n_inform);
+	str_code_to_html(",\"ok\":");
+	itoa16_html(uf_agent.n_ok);
+	str_code_to_html(",\"fail\":");
+	itoa16_html(uf_agent.n_fail);
+	str_code_to_html("},\"auth_fail\":");
+	itoa16_html(uf_agent.n_auth_fail);
+	str_code_to_html(",\"http\":");
+	itoa16_html(uf_agent.last_status);
+	str_code_to_html(",\"interval\":");
+	itoa16_html(uf_agent.interval);
+	str_code_to_html(",\"trial\":");
+	bool_to_json(uf_agent.trial);
+	str_code_to_html(",\"rollbacks\":");
+	itoa_html(uf_agent.n_rollback);
+	char_to_html('}');
 }
 
 void uf_cli(void) __banked

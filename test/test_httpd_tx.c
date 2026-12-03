@@ -1245,6 +1245,12 @@ static void scenario_api_token_scope(void)
 		token_request(line, "Authorization: Bearer abcdef0123456789\r\n", NULL);
 		CHECK(!stream_contains("200 OK"), closed[i]);
 	}
+	/* /unifi.json is on the token list; this host build has no UniFi agent, so it is
+	 * a 404 here, while without a token it is refused before it is looked up */
+	token_request("GET /unifi.json", "Authorization: Bearer abcdef0123456789\r\n", NULL);
+	CHECK(!stream_contains("401"), "token: /unifi.json passes the token gate");
+	token_request("GET /unifi.json", "", NULL);
+	CHECK(stream_contains("401"), "no token: /unifi.json is refused");
 	token_request("GET /ports.json?x=1", "Authorization: Bearer abcdef0123456789\r\n", NULL);
 	CHECK(stream_contains("HTTP/1.1 200 OK\r\n"), "token: a query string does not defeat the match");
 	token_request("GET /ports.jsonx", "Authorization: Bearer abcdef0123456789\r\n", NULL);

@@ -10,6 +10,9 @@
 #include "sessions.h"
 #include "html_data.h"
 #include "poe/poe.h"
+#ifdef UNIFI
+#include "unifi/uf_glue.h"
+#endif
 
 // #define DEBUG
 #include "debug.h"
@@ -1111,6 +1114,10 @@ newdata:
 				send_stp_counters();
 			} else if (is_word(q, "/vlanlist.json")) {
 				send_vlanlist();
+#ifdef UNIFI
+			} else if (is_word(q, "/unifi.json")) {
+				uf_send_json();
+#endif
 #ifdef POE_PRESENT
 			} else if (is_word(q, "/poe.json")) {
 				send_poe();

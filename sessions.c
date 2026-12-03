@@ -179,6 +179,7 @@ static __code const char * __code const tk_get_ok[] = {
 	"/vlanlist.json", "/counters.json", "/eee.json", "/bandwidth.json",
 	"/storm.json", "/l2.json", "/mirror.json", "/isolation.json",
 	"/lag.json", "/stp.json", "/stpcnt.json", "/lldp.json", "/poe.json",
+	"/unifi.json",
 	0
 };
 

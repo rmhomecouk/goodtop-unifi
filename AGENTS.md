@@ -16,7 +16,8 @@
 - `doc/readback-2026-12-02.md` records a read-only readback of the 26900b1 state (both
   reported it). Controller adoption and UniFi port profiles remain unchecked.
 - Installed build is now upstream 1.7.0 merged (source `3a552db`, owner-flashed on both;
-  SFP+ module seen in UniFi): see `doc/integration-2026-12-03.md`.
+  SFP+ module seen in UniFi): see `doc/integration-2026-12-03.md`. SW-MARCO only was then
+  flashed with `099b304` (SFP+ readings): see `doc/sfp-readings-2026-12-03.md`.
 - Code in `unifi/` must not call httpd-bank helpers (`itoa16_html`, `json_char_to_html`);
   host tests cannot catch it. See the addendum in `doc/deployment-2026-12-03.md`.
 - API token: a token is not a login (status endpoints; with `rw` also non-credential

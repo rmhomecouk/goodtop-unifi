@@ -73,8 +73,9 @@ In the ten-port shapes:
 - For a module with internally calibrated diagnostics, the agent also reads and reports
   `sfp_temperature` (°C), `sfp_voltage` (V), `sfp_current` (mA), `sfp_txpower` and `sfp_rxpower`
   (dBm), each as text with two decimals. No light is `-40.00`. A module without diagnostics, such
-  as a DAC, has none of these. The format that UniFi expects is not confirmed. A copper module
-  possibly gives fixed values for current and power. UniFi shows the data on the "SFP" tab of its Ports page. UniFi shows this tab
+  as a DAC, has none of these. UniFi accepts this format (seen on a DX-1009N). A copper module
+  possibly gives fixed values for voltage, current and power, and can describe itself as an optical
+  module. UniFi shows the data on the "SFP" tab of its Ports page. UniFi shows this tab
   only when an SFP+ port has a link.
 
 ### Boards that name a model

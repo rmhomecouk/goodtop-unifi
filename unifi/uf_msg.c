@@ -311,6 +311,86 @@ static void more(UF_X uint8_t i)
 #if UF_PORT_SFP
 static UF_C const char * UF_X w_comp;
 
+/* 1000 * log10(1 + n / 32) */
+static UF_C const uint16_t log_tab[33] = {
+	0, 13, 26, 39, 51, 63, 75, 86, 97, 108, 118, 128, 138, 148, 158, 167, 176,
+	185, 194, 202, 211, 219, 227, 235, 243, 251, 258, 266, 273, 280, 287, 294, 301
+};
+
+/* 10 * log10(raw / 10000) without floating point: the position of the highest
+ * bit gives 3.01 dB each, the table and a straight line give the rest */
+int16_t uf_dbm100(UF_X uint16_t raw)
+{
+	static UF_X uint8_t e, n;
+	static UF_X uint16_t d;
+
+	if (!raw)
+		return -4000;
+	for (e = 15; !(raw & 0x8000); e--)
+		raw <<= 1;
+	n = (uint8_t)(raw >> 10) & 31;
+	d = (uint16_t)(log_tab[n + 1] - log_tab[n]);
+	d = (uint16_t)(d * (uint8_t)(raw >> 2)) >> 8;
+	return (int16_t)((uint16_t)(e * 301u) + log_tab[n] + d) - 4000;
+}
+
+static UF_X uint8_t w_neg;
+static UF_X uint16_t w_val;
+
+/* w_val hundredths, negative when w_neg, as a JSON string with two decimals */
+static void hundredths(void)
+{
+	static UF_X uint8_t i;
+
+	w_num[4] = 0; w_num[5] = 0;
+	w_num[6] = (uint8_t)(w_val >> 8); w_num[7] = (uint8_t)w_val;
+	digits(4);
+	put('"');
+	if (w_neg && w_val)
+		put('-');
+	if (w_nd <= 2)
+		put('0');
+	else
+		for (i = w_nd; i > 2; i--)
+			put(w_dig[i - 1]);
+	put('.');
+	put(w_nd > 1 ? w_dig[1] : '0');
+	put(w_dig[0]);
+	put('"');
+	w_neg = 0;
+}
+
+static uint16_t diag(UF_X uint8_t i)
+{
+	return ((uint16_t)uf_tele.sfp_diag[i] << 8) | uf_tele.sfp_diag[i + 1];
+}
+
+static void power(UF_X uint8_t i)
+{
+	static UF_X int16_t p;
+
+	p = uf_dbm100(diag(i));
+	w_neg = p < 0;
+	w_val = (uint16_t)(w_neg ? -p : p);
+	hundredths();
+}
+
+static void sfp_readings(void)
+{
+	w_val = diag(0);	/* signed, 1/256 degree */
+	w_neg = (w_val & 0x8000) != 0;
+	if (w_neg)
+		w_val = (uint16_t)(0 - w_val);
+	w_val = (uint16_t)((w_val >> 8) * 100u + (((w_val & 0xff) * 100u) >> 8));
+	key("sfp_temperature"); hundredths();
+	w_val = diag(2) / 100;	/* 100 uV, as volts */
+	key("sfp_voltage"); hundredths();
+	w_val = diag(4) / 5;	/* 2 uA, as milliamperes */
+	key("sfp_current"); hundredths();
+	key("sfp_txpower"); power(6);
+	key("sfp_rxpower"); power(8);
+}
+
 /* The module in the SFP+ cage. Outside port_entry() for the same reason as
  * autoneg(). */
 static void sfp_module(void)
@@ -322,8 +402,13 @@ static void sfp_module(void)
 	key("sfp_part"); put('"'); xstr(uf_tele.sfp_part); put('"');
 	key("sfp_serial"); put('"'); xstr(uf_tele.sfp_serial); put('"');
 	/* The first standard that the module names, the fastest first. A module
-	 * that names none gets no entry, and UniFi shows "-". */
-	if (uf_tele.sfp_id[0] & 0x10)
+	 * that names none gets no entry, and UniFi shows "-". Copper 10G has the
+	 * extended code, or at least an RJ45 connector and the rate. */
+	w_comp = 0;
+	if (uf_tele.sfp_id[3] == 0x16 || uf_tele.sfp_id[3] == 0x1c
+	    || (uf_tele.sfp_id[4] == 0x22 && uf_tele.sfp_id[5] >= 0x64))
+		w_comp = "10GBASE-T";
+	else if (uf_tele.sfp_id[0] & 0x10)
 		w_comp = "10GBASE-SR";
 	else if (uf_tele.sfp_id[0] & 0x20)
 		w_comp = "10GBASE-LR";
@@ -347,9 +432,11 @@ static void sfp_module(void)
 		w_comp = "100BASE-LX";
 	else if (uf_tele.sfp_id[1] & 0x20)
 		w_comp = "100BASE-FX";
-	else
-		return;
-	key("sfp_compliance"); cstr(w_comp);
+	if (w_comp) {
+		key("sfp_compliance"); cstr(w_comp);
+	}
+	if (uf_tele.sfp_ddm)
+		sfp_readings();
 }
 #endif
 

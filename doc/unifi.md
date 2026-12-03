@@ -66,9 +66,15 @@ In the ten-port shapes:
 - The agent reports the module in the SFP+ port: `sfp_found`, and for a module `sfp_vendor`,
   `sfp_part`, `sfp_serial` and `sfp_compliance`. The firmware reads the first three when the module
   comes. The agent reads the transceiver codes (bytes 3, 6 and 8 of the EEPROM) one time for each
-  module. `sfp_compliance` is the first standard that these codes name: a 10GBASE standard, then
-  `DAC` or `Active cable`, then a 1000BASE or 100BASE standard. A module that names none has no
-  `sfp_compliance`. UniFi shows the data on the "SFP" tab of its Ports page. UniFi shows this tab
+  module. `sfp_compliance` is `10GBASE-T` when byte 36 is 0x16 or 0x1C, or when the connector is
+  RJ45 and the rate is 10G. Else it is the first standard that the codes name: a 10GBASE standard,
+  then `DAC` or `Active cable`, then a 1000BASE or 100BASE standard. A module that names none has no
+  `sfp_compliance`.
+- For a module with internally calibrated diagnostics, the agent also reads and reports
+  `sfp_temperature` (°C), `sfp_voltage` (V), `sfp_current` (mA), `sfp_txpower` and `sfp_rxpower`
+  (dBm), each as text with two decimals. No light is `-40.00`. A module without diagnostics, such
+  as a DAC, has none of these. The format that UniFi expects is not confirmed. A copper module
+  possibly gives fixed values for current and power. UniFi shows the data on the "SFP" tab of its Ports page. UniFi shows this tab
   only when an SFP+ port has a link.
 
 ### Boards that name a model

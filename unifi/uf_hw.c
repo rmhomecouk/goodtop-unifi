@@ -382,17 +382,21 @@ extern __xdata char sfp_module_vendor[2][17];
 extern __xdata char sfp_module_model[2][17];
 extern __xdata char sfp_module_serial[2][17];
 extern __xdata uint8_t sfp_buf[16];
+extern __xdata uint8_t sfp_options[2];
 
 /* The module in the cage of UF_PORT_SFP. sfp.c reads the EEPROM when the
  * module comes; bit 0 of a slot's nibble in sfp_pins_last is set while the
  * cage is empty. The transceiver codes are read here, once for each module:
- * a module that comes, or one with another serial number. */
+ * a module that comes, or one with another serial number. The measured values
+ * are read each time, from a module that has them. Values that need the
+ * module's own calibration data (bit 4 of byte 92) are not reported. */
 static void tele_sfp(void)
 {
 	static __xdata uint8_t have_id;
 
 	h_l = log_port(UF_PORT_SFP);
 	uf_tele.sfp_found = 0;
+	uf_tele.sfp_ddm = 0;
 	if (h_l != 0xff && port_to_sds_usage(h_l) == SDS_SFP) {
 		h_l = (uint8_t)port_to_sds(h_l);
 		if (!(sfp_pins_last & (0x1 << (h_l << 2))))
@@ -409,6 +413,10 @@ static void tele_sfp(void)
 			uf_tele.sfp_id[0] = sfp_buf[3];
 			uf_tele.sfp_id[1] = sfp_buf[6];
 			uf_tele.sfp_id[2] = sfp_buf[8];
+			uf_tele.sfp_id[4] = sfp_buf[2];
+			uf_tele.sfp_id[5] = sfp_buf[12];
+			if (sfp_read_block(h_l, 36, 1))
+				uf_tele.sfp_id[3] = sfp_buf[0];
 		}
 	}
 	memcpy(uf_tele.sfp_vendor, sfp_module_vendor[h_l], UF_SFP_STR_LEN);
@@ -417,6 +425,12 @@ static void tele_sfp(void)
 	uf_tele.sfp_vendor[UF_SFP_STR_LEN - 1] = 0;
 	uf_tele.sfp_part[UF_SFP_STR_LEN - 1] = 0;
 	uf_tele.sfp_serial[UF_SFP_STR_LEN - 1] = 0;
+	/* register 224 is byte 96 of the diagnostic page */
+	if ((sfp_options[h_l] & 0x50) == 0x40 && sfp_read_block(h_l, 224, 10)
+	    && !(sfp_buf[2] == 0xff && sfp_buf[3] == 0xff)) {
+		memcpy(uf_tele.sfp_diag, sfp_buf, sizeof(uf_tele.sfp_diag));
+		uf_tele.sfp_ddm = 1;
+	}
 }
 #endif
 

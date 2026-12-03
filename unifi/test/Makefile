@@ -9,7 +9,7 @@ SRCS = main.c ut.c fake_hw.c test_crypto.c test_tnbu.c test_cfg.c test_agent.c \
 all: run
 
 unit: $(SRCS) $(wildcard ../*.h) *.h
-	$(CC) $(CFLAGS) -o $@ $(SRCS)
+	$(CC) $(CFLAGS) -o $@ $(SRCS) -lm
 
 # Every port shape the firmware can be built with (../uf_port.h)
 run:

@@ -3,6 +3,7 @@
  * CBC adoption, GCM provisioning, reboot, forget, tampering, oversize
  * responses, flash faults and nonce uniqueness.
  */
+#include <math.h>
 #include <stddef.h>
 #include "fake_hw.h"
 #include "../uf_agent.h"
@@ -173,11 +174,67 @@ static void inform_sfp_empty(void)
 	memset(&uf_tele, 0, sizeof(uf_tele));
 }
 
+static void sfp_raw(uint16_t t, uint16_t v, uint16_t i, uint16_t tx, uint16_t rx)
+{
+	const uint16_t w[5] = { t, v, i, tx, rx };
+
+	for (int k = 0; k < 5; k++) {
+		uf_tele.sfp_diag[2 * k] = (uint8_t)(w[k] >> 8);
+		uf_tele.sfp_diag[2 * k + 1] = (uint8_t)w[k];
+	}
+}
+
+/* The measured values of the module, as text with two decimals; nothing for a
+ * module that does not measure */
+static void inform_sfp_readings(void)
+{
+	static const struct { uint16_t raw[5]; const char *want; } c[] = {
+		/* read from a 10GBASE-T module */
+		{ { 0x3240, 0x83bd, 0x0bb8, 0x1390, 0x18a0 },
+		  "\"sfp_temperature\":\"50.25\",\"sfp_voltage\":\"3.37\",\"sfp_current\":\"6.00\","
+		  "\"sfp_txpower\":\"-3.01\",\"sfp_rxpower\":\"-2.01\"," },
+		/* below zero, no light, and more than 1 mW */
+		{ { 0xf580, 0x0000, 0x0001, 0x0000, 0x4e20 },
+		  "\"sfp_temperature\":\"-10.50\",\"sfp_voltage\":\"0.00\",\"sfp_current\":\"0.00\","
+		  "\"sfp_txpower\":\"-40.00\",\"sfp_rxpower\":\"3.00\"," },
+	};
+	static uint8_t out[UF_TX_SIZE];
+	uint16_t n;
+
+	for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+		memset(&uf_tele, 0, sizeof(uf_tele));
+		uf_tele.sfp_found = 1;
+		uf_tele.sfp_ddm = 1;
+		sfp_raw(c[i].raw[0], c[i].raw[1], c[i].raw[2], c[i].raw[3], c[i].raw[4]);
+		n = uf_inform_build(out, sizeof(out) - 1);
+		CHECK(n > 0);
+		out[n] = 0;
+		CHECK(strstr((char *)out, c[i].want));
+		uf_tele.sfp_ddm = 0;
+		n = uf_inform_build(out, sizeof(out) - 1);
+		CHECK(n > 0);
+		out[n] = 0;
+		CHECK(!strstr((char *)out, "sfp_temperature"));
+		CHECK(!strstr((char *)out, "sfp_rxpower"));
+	}
+	/* dBm without floating point, against the real logarithm, for every value */
+	int worst = 0;
+	for (uint32_t raw = 1; raw <= 0xffff; raw++) {
+		int want = (int)lround(1000.0 * log10((double)raw)) - 4000;
+		int d = abs(uf_dbm100((uint16_t)raw) - want);
+		if (d > worst)
+			worst = d;
+	}
+	CHECK(worst <= 2);	/* 0.02 dB */
+	CHECK(uf_dbm100(0) == -4000);
+	memset(&uf_tele, 0, sizeof(uf_tele));
+}
+
 /* The transceiver codes give the text for UniFi: the 10G codes first, then
  * the cable, then Ethernet. A module without a known code gets no entry. */
 static void inform_sfp_compliance(void)
 {
-	static const struct { uint8_t id[3]; const char *text; } c[] = {
+	static const struct { uint8_t id[6]; const char *text; } c[] = {
 		{ { 0x10, 0x01, 0x00 }, "10GBASE-SR" },
 		{ { 0x20, 0x00, 0x00 }, "10GBASE-LR" },
 		{ { 0x40, 0x00, 0x00 }, "10GBASE-LRM" },
@@ -190,6 +247,12 @@ static void inform_sfp_compliance(void)
 		{ { 0x00, 0x08, 0x00 }, "1000BASE-T" },
 		{ { 0x00, 0x10, 0x00 }, "100BASE-LX" },
 		{ { 0x00, 0x20, 0x00 }, "100BASE-FX" },
+		/* copper 10G: the extended code, or an RJ45 connector at 10G */
+		{ { 0x00, 0x08, 0x00, 0x16 }, "10GBASE-T" },
+		{ { 0x10, 0x00, 0x00, 0x1c }, "10GBASE-T" },
+		{ { 0x00, 0x00, 0x00, 0x00, 0x22, 0x67 }, "10GBASE-T" },
+		{ { 0x00, 0x08, 0x00, 0x00, 0x22, 0x0d }, "1000BASE-T" },
+		{ { 0x00, 0x00, 0x04, 0x00, 0x21, 0x67 }, "DAC" },
 		{ { 0x00, 0x00, 0x00 }, NULL },
 		{ { 0x0f, 0xc0, 0xf3 }, NULL },	/* bits with another meaning */
 	};
@@ -200,7 +263,7 @@ static void inform_sfp_compliance(void)
 	for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
 		memset(&uf_tele, 0, sizeof(uf_tele));
 		uf_tele.sfp_found = 1;
-		memcpy(uf_tele.sfp_id, c[i].id, 3);
+		memcpy(uf_tele.sfp_id, c[i].id, sizeof(uf_tele.sfp_id));
 		n = uf_inform_build(out, sizeof(out) - 1);
 		CHECK(n > 0);
 		out[n] = 0;
@@ -255,6 +318,8 @@ static void inform_worst_case(void)
 	memcpy(uf_tele.sfp_serial, uf_tele.sfp_vendor, UF_SFP_STR_LEN);
 	uf_tele.sfp_id[0] = 0;
 	uf_tele.sfp_id[2] = 0x08;	/* the longest text */
+	uf_tele.sfp_ddm = 1;
+	sfp_raw(0x8080, 0xfffe, 0xffff, 0, 0);	/* the longest numbers */
 #endif
 	/* what uf_agent leaves for the JSON: HTTP header, TNBU header, GCM tag */
 	n = uf_inform_build(big, UF_TX_SIZE - UF_HTTP_HDR_MAX - UF_TNBU_HDR - 16);
@@ -1475,6 +1540,7 @@ void test_agent(void)
 #if UF_PORT_SFP
 	inform_sfp_empty();
 	inform_sfp_compliance();
+	inform_sfp_readings();
 #endif
 	inform_worst_case();
 	discovery_golden();

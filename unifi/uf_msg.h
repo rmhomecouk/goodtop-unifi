@@ -116,8 +116,15 @@ struct uf_tele {
 	char sfp_part[UF_SFP_STR_LEN];
 	char sfp_serial[UF_SFP_STR_LEN];
 	/* Bytes 3, 6 and 8 of the EEPROM: the transceiver codes of SFF-8472 for
-	 * 10G Ethernet, for Ethernet and for the cable. All 0 when not read. */
-	uint8_t sfp_id[3];
+	 * 10G Ethernet, for Ethernet and for the cable. Then byte 36, the
+	 * extended code, byte 2, the connector, and byte 12, the rate in
+	 * 100 Mbit/s. All 0 when not read. */
+	uint8_t sfp_id[6];
+	/* The measured values, when the module has them: bytes 96 to 105 of the
+	 * diagnostic page of SFF-8472, big endian: temperature, supply voltage,
+	 * bias current, transmit power and receive power */
+	uint8_t sfp_ddm;
+	uint8_t sfp_diag[10];
 #endif
 };
 
@@ -144,5 +151,10 @@ extern UF_X struct uf_self uf_self;
 uint16_t uf_disc_build(UF_X uint8_t * UF_X buf) UF_BANKED;
 /* Writes the inform JSON into buf[0..max). Returns its length, 0 if it did not fit */
 uint16_t uf_inform_build(UF_X uint8_t * UF_X buf, UF_X uint16_t max) UF_BANKED;
+
+#if UF_PORT_SFP
+/* A power in units of 0.1 uW as dBm, in hundredths. No light is -40 dBm. */
+int16_t uf_dbm100(uint16_t raw);
+#endif
 
 #endif

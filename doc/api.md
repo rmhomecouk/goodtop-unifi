@@ -4,6 +4,16 @@ The switch firmware implements a JSON API which underpins the webUI.
 Port numbers referred to throughout the API are physical port numbers
 and should reflect the physical numbers visible on the switch.
 
+## Authentication
+
+Browser/script login: `POST /login` (form field `pwd`) returns a `session` cookie.
+
+Optional API token: `Authorization: Bearer <token>`, set with `token <16-32
+letters/digits> [rw]` (see [api-token.md](api-token.md)). A token is not a login. It may
+GET the status endpoints below (not `/config`, `/cmd_log`, `/flash.bin`, `/reset`,
+`/l2_del.json` or any page), and only a `rw` token may `POST /cmd`, where `passwd`,
+`token` and `history` are refused with "Needs a login". Otherwise: 401.
+
 The following endpoints are supported:
  * /bandwidth.json
  * /counters.json?port=<PORTNUM>
@@ -140,6 +150,7 @@ Array of ports EEE configuration and status
     "ip_netmask":"255.255.255.0",
     "syslog_server":"0.0.0.0:514",
     "session_timeout":3600,
+    "api_token":"off",
     "ip_source":"static",
     "mac_address":"01:02:03:04:05:06",
     "hostname":"RTLPlayground-124737",
@@ -159,6 +170,7 @@ Array of ports EEE configuration and status
 | `ip_netmask` | Management IP netmask
 | `syslog_server` | IP and port of syslog server if configured, (`0.0.0.0:514` by default)
 | `session_timeout` | In seconds before the HTTP session times out
+| `api_token` | `off`, `ro` or `rw`: whether an API token is set and its scope (never the value)
 | `ip_source` | `static` or `dhcp`
 | `mac_address` | MAC address of the CPU-port of the switch
 | `hostname` | Configured hostname

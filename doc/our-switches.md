@@ -1,9 +1,9 @@
 # Our Keeplink and DOTX GoodTop firmware
 
 Build/config reference for two non-PoE RTL8373 switches. Read the
-[current deployment handover](deployment-2026-12-02.md): the owner confirms both
-devices updated to the supplied v1.6.0/26900b1 images. DOTX is SW-MARCO. No new
-independent version/adoption/profile readback is claimed; docs authorize no live changes.
+[current deployment handover](deployment-2026-12-03.md): both devices run the
+API-token build (`8e741a1`, v1.6.0), version read back through the token API. DOTX is
+SW-MARCO. Adoption/profile state is not claimed; docs authorize no live changes.
 
 The [2026-12-02 integration record](integration-2026-12-02.md) covers upstream
 v1.6.0 and passing host regressions. Integration is now merged into
@@ -45,6 +45,13 @@ is owner-confirmed; no new independent version/profile readback was performed.
 Original MACs are Keeplink `78:d8:00:32:3e:d3` and
 DOTX `06:0a:03:47:af:18`. Preserve their identity and existing VLAN management path.
 
+## API token
+
+Optional bearer token for scripts: `token <16-32 letters/digits> [rw]`, `token off`,
+System tab card. Not a login; see [api-token.md](api-token.md) and [api.md](api.md).
+The configured token is stored in the saved startup like the password, so never put
+a startup export in Git. Image checks: `--revision 8e741a1` for the current images.
+
 ## Build and checks
 
 Agents must follow [fork maintenance and compilation](fork-maintenance.md) for
@@ -68,8 +75,8 @@ Final image verification checks source revision, exact board/model marker, image
 size/CRC, embedded configuration, non-PoE compiler flags and linker memory use.
 Manifest: `output/our-switches-manifest.json`; binaries/maps remain gitignored.
 For retained images after documentation commits, verify the pinned build source
-with `python3 tools/check_our_switches.py --images --revision 26900b1`.
-The older `abe89f0` bundle is retained separately as historical output.
+with `python3 tools/check_our_switches.py --images --revision 8e741a1`.
+Older `abe89f0` and `26900b1` bundles are retained separately as historical output.
 Structural checks are not execution of the native config parser. Host tests are
 not live controller/hardware acceptance; stack reservation is not measured stack
 high-water. No cold boot, forwarding, VLAN throughput, UI rates or independent

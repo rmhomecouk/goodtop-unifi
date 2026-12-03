@@ -1,7 +1,7 @@
 # Agent runbook: maintain and compile our GoodTop fork
 
 Read [AGENTS.md](../AGENTS.md), [build/config reference](our-switches.md) and
-[latest deployment evidence](deployment-2026-12-02.md) first. This runbook is for
+[latest deployment evidence](deployment-2026-12-03.md) first. This runbook is for
 source maintenance/builds; it grants no live device or controller access.
 Update its deployment link when a later authorized deployment is documented.
 

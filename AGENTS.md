@@ -7,12 +7,19 @@
   [the fork maintenance runbook](doc/fork-maintenance.md). It defines branch
   promotion, toolchain requirements, regression gates and immutable build bundles.
   Never infer permission to merge, publish or deploy from a read-only update check.
-- Owner confirms both devices updated to the supplied v1.6.0/26900b1 firmware on
-  2026-12-02. Read `doc/deployment-2026-12-02.md` for current evidence and
-  `doc/integration-2026-12-02.md` for build/test results. No independent post-update
-  version/adoption/profile readback was performed; do not imply one.
+- Owner flashed both devices with the API-token build (source `8e741a1`, v1.6.0) and
+  confirmed the token survived a reboot. Read `doc/deployment-2026-12-03.md` for current
+  evidence (both report `v1.6.0-8e741a1` via the token API), `doc/api-token.md` for the
+  feature, and `doc/deployment-2026-12-02.md` / `doc/integration-2026-12-02.md` for the
+  earlier v1.6.0/26900b1 deployment and its build/test results.
+- `doc/readback-2026-12-02.md` records a read-only readback of the 26900b1 state (both
+  reported it). Controller adoption and UniFi port profiles remain unchecked.
+- API token: a token is not a login (status endpoints; with `rw` also non-credential
+  console commands). Never send or store a token or password on the owner's behalf:
+  provide a script they run. Do not test `/reset` or `/l2_del.json` with a token.
 - integration/goodtop-20261202 is merged into custom/keeplink-dotx.
-  Older abe89f0 and current 26900b1 output bundles remain preserved separately.
+  Older abe89f0 and 26900b1 bundles and the current 8e741a1 token bundle are preserved
+  separately.
 - DOTX is SW-MARCO, previously owner-confirmed working in UniFi with provisioning.
   Keeplink's older missing-adoption symptom is historical, not a current failure
   claim; its stopped investigation found no established cause. Do not resume it.

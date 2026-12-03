@@ -1,5 +1,8 @@
 # Keeplink and DOTX v1.6.0 deployment handover — 2026-12-02
 
+**Superseded for current state by [2026-12-03](deployment-2026-12-03.md)** (both switches
+later flashed with the API-token build `8e741a1`). Content below is unchanged history.
+
 **Owner confirms: “all good - firmware updated on both devices.”** This records
 the owner's update of the supplied GoodTop v1.6.0/26900b1 images on Keeplink and
 DOTX, not an assistant-executed flash or an independent post-update readback.

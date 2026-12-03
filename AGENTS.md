@@ -15,6 +15,8 @@
   earlier v1.6.0/26900b1 deployment and its build/test results.
 - `doc/readback-2026-12-02.md` records a read-only readback of the 26900b1 state (both
   reported it). Controller adoption and UniFi port profiles remain unchecked.
+- Upstream 1.7.0 (SFP+ module report) is built but not deployed: see
+  `doc/integration-2026-12-03.md`.
 - Code in `unifi/` must not call httpd-bank helpers (`itoa16_html`, `json_char_to_html`);
   host tests cannot catch it. See the addendum in `doc/deployment-2026-12-03.md`.
 - API token: a token is not a login (status endpoints; with `rw` also non-credential

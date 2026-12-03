@@ -1068,6 +1068,25 @@ err:
 	return;
 }
 
+/* Bytes 0 to 63 of the module's EEPROM, as hex: what the module says about
+ * itself, among them the connector, the transceiver codes and the rate */
+static bool sfp_print_id_bytes(uint8_t sfp)
+{
+	static __xdata uint8_t at, i;
+
+	for (at = 0; at < 64; at += 16) {
+		if (!sfp_read_block(sfp, at, 16))
+			return false;
+		print_string("ID "); print_byte(at); write_char(':');
+		for (i = 0; i < 16; i++) {
+			write_char(' '); print_byte(sfp_buf[i]);
+		}
+		write_char('\n');
+	}
+
+	return true;
+}
+
 bool sfp_print_measurements(uint8_t sfp)
 {
 	if (!sfp_read_block(sfp, 92, 1))
@@ -1116,7 +1135,7 @@ void parse_sfp(void)
 			print_string(" - Rate: "); print_byte(sfp_buf[1]);
 			print_string("  Encoding: "); print_byte(sfp_buf[0]);
 			write_char('\n');
-			if (!sfp_print_info(slot) || !sfp_print_measurements(slot))
+			if (!sfp_print_info(slot) || !sfp_print_id_bytes(slot) || !sfp_print_measurements(slot))
 				print_string("I2C read failed on this slot\n");
 		}
 		return;

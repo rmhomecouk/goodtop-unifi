@@ -63,6 +63,15 @@ In the ten-port shapes:
 - UniFi port 10 is the SFP+ port. The agent applies its VLANs and its name. The agent reports its
   link state, speed and counters. The SFP+ port has no copper PHY, thus the disable setting has no
   effect.
+- An adopted switch that lost its controller looks for it (`find_ctrl()` in `uf_hw.c`).
+  `uf_agent.lost` counts the informs in sequence without an authenticated answer. From
+  `UF_LOST_TRIES` (4), the agent sends the discovery packets and `uf_agent_lost()` is 1. The glue
+  then gives one address at a time to `uf_agent_try()`: the sender of a TCP SYN to port 22 (noted
+  in the receive path of `rtlplayground.c`, the connection is refused as before), DHCP option 43,
+  the name `unifi`, the address of a `unifi controller` line, the default gateway. The agent
+  stores an address only after an answer with a correct GCM tag. After each other result, it uses
+  the earlier address again. A round starts each 60 seconds, or immediately when a new address
+  sends a SYN to port 22.
 - The agent reports the module in the SFP+ port: `sfp_found`, and for a module `sfp_vendor`,
   `sfp_part`, `sfp_serial` and `sfp_compliance`. The firmware reads the first three when the module
   comes. The agent reads the transceiver codes (bytes 3, 6 and 8 of the EEPROM) one time for each
@@ -87,7 +96,8 @@ and that it was not run on the switch.
 | Model | Board (PCB source) | `MACHINE` | State |
 |---|---|---|---|
 | `USWED37` | `PCB_AFGW_SWTG218ANS_V2_0_2_23308__POE` | `GOODTOP_GT_AFGW_SWTG218ANS`, `REALHD_PSW8_25MG` | Tested on the Goodtop switch |
-| `USWED37` | `2M_PCB51_ML_V1_1__POE`, `2M_PCB51_ML_V1_2__POE` | `KEEPLINK_KP_9000_9XHPML_X_V1_1`, `KEEPLINK_KP_9000_9XHPML_X` | Build only |
+| `USWED37` | `2M_PCB51_ML_V1_1__POE` | `KEEPLINK_KP_9000_9XHPML_X_V1_1` | Tested on the keepLiNK switch |
+| `USWED37` | `2M_PCB51_ML_V1_2__POE` | `KEEPLINK_KP_9000_9XHPML_X` | Build only |
 | `USWED36` | `PCB_SWTG018AS_A_V2_0_1_19649` | `GOODTOP_GT_ST018M`, `HORACO_HC_SWTG218AS`, `HORACO_HC_SWTGW218AS_V2_0_1_19649`, `MOKERLINK_2G08110GSN`, `AMPCOM_WAM902_SWTG018AS`, `SWTG018AS_A_V2_0` | Build only |
 | `USWED36` | `PCB_SWTG118AS_V2_0_16029`, `PCB_SWTG118AS_V2_1_17462` | `HORACO_HC_SWTGW218AS_V2_0_16029`, `MOKERLINK_ZX_SWTGW218AS`, `HORACO_ZX_SWTGW218AS`, `XIKESTOR_SKS3200M_8GPY1XF` | Build only |
 | `USWED36` | `PCB_SWTG118AS_V1_0_11430` | `DOTX_DX_1009N` | Build only |
@@ -142,7 +152,8 @@ These are the commands for the console and for the startup configuration:
 
 ```
 unifi                                  status (on the serial console and syslog)
-unifi controller 192.168.1.10 [8080]   use this controller instead of the gateway
+unifi controller 192.168.1.10 [8080]   use this controller instead of the gateway; in the console,
+                                       also move an adopted switch to this address
 unifi controller auto                  back to DHCP option 43 or the gateway
 unifi uplink 1                         always protect UniFi port 1 (default: the port the controller is reached through)
 unifi off | on                         stop / resume informing; "unifi off" in the configuration keeps it off

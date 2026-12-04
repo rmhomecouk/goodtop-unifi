@@ -9,6 +9,11 @@
 extern __xdata uint8_t uf_rx_port;
 /* Logical port the default gateway was last heard on, 0xff when unknown */
 extern __xdata uint8_t uf_gw_port;
+/* The agent looks for its controller: the receive path notes in uf_ssh_ip
+ * who sends a TCP SYN to port 22 (the controller tries SSH on a device that
+ * it hears but that does not inform) */
+extern __xdata uint8_t uf_find_on;
+extern __xdata uint8_t uf_ssh_ip[4];
 extern __xdata uint16_t uf_busy_ticks;	/* rtlplayground.c: ticks the main loop was not asleep */
 extern __xdata uint8_t uf_dhcp_ctrl[4];	/* dhcp.c: controller from DHCP option 43, zero when none */
 

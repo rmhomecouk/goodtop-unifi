@@ -1041,6 +1041,12 @@ void handle_rx(void)
 				if (!memcmp(&uip_buf[UIP_LLH_LEN + 12], (__xdata void *)uip_draddr, 4)
 				    && (uip_draddr[0] | uip_draddr[1]))
 					uf_gw_port = uf_rx_port;
+				/* TCP SYN to our port 22 while the agent looks for its controller */
+				if (uf_find_on && uip_buf[UIP_LLH_LEN] == 0x45 && uip_buf[UIP_LLH_LEN + 9] == 6
+				    && uip_buf[UIP_LLH_LEN + 22] == 0 && uip_buf[UIP_LLH_LEN + 23] == 22
+				    && (uip_buf[UIP_LLH_LEN + 33] & 0x12) == 0x02
+				    && !memcmp(&uip_buf[UIP_LLH_LEN + 16], (__xdata void *)uip_hostaddr, 4))
+					memcpy(uf_ssh_ip, &uip_buf[UIP_LLH_LEN + 12], 4);
 #endif
 				uip_arp_ipin();
 				uip_input();

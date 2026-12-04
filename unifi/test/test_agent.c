@@ -1227,6 +1227,97 @@ static void firmware_upgrade(void)
 	memset(fk_flash + FK_FW_START, 0xff, UF_UPG_SIZE);
 }
 
+/* The controller got another address. The operator gives it, and the adopted
+ * device informs there with its key, also after a restart. */
+static void controller_moved(void)
+{
+	static const uint8_t moved[4] = { 192, 0, 2, 77 };
+
+	CHECK(uf_self.adopted);
+	CHECK(run_until_busy(40));
+	CHECK(!memcmp(fk_tcp_ip, CTRL, 4));
+	uf_agent_done(UF_XR_ABORT);	/* nobody there any more */
+	CHECK(uf_agent_ctrl(moved, 8081));
+	CHECK(uf_self.adopted);
+	CHECK(run_until_busy(40));
+	CHECK(!memcmp(fk_tcp_ip, moved, 4) && fk_tcp_port == 8081);
+	CHECK(strstr((char *)uf_xfer.buf, "\r\nHost: 192.0.2.77:8081\r\n"));
+	respond("{\"_type\":\"noop\",\"interval\":10}", 2);
+	boot();		/* started with the old address, as the glue does */
+	CHECK(uf_self.adopted);
+	CHECK(run_until_busy(5));
+	CHECK(!memcmp(fk_tcp_ip, moved, 4) && fk_tcp_port == 8081);
+	CHECK(strstr((char *)uf_xfer.buf, "\r\nHost: 192.0.2.77:8081\r\n"));
+	respond("{\"_type\":\"noop\",\"interval\":10}", 2);
+	/* and back, for the tests that follow */
+	CHECK(uf_agent_ctrl(CTRL, 8080));
+}
+
+/* An adopted device that gets no answer looks for its controller: it sends
+ * discovery packets and tries the addresses that the glue finds. Only an
+ * authenticated answer makes an address the new one. */
+static void controller_lost(void)
+{
+	static const uint8_t wrong[4] = { 192, 0, 2, 50 }, moved[4] = { 192, 0, 2, 78 };
+	static const uint8_t none[4] = { 0, 0, 0, 0 };
+
+	CHECK(uf_self.adopted);
+	uf_agent.discovery = 0;
+	fk_disc_requests = 0;
+	for (int i = 0; i < UF_LOST_TRIES; i++) {
+		CHECK(!uf_agent_lost());
+		uf_agent_try(moved);	/* not lost: no effect */
+		CHECK(run_until_busy(200));
+		CHECK(!memcmp(fk_tcp_ip, CTRL, 4));
+		uf_agent_done(UF_XR_ABORT);
+	}
+	CHECK_EQ(fk_disc_requests, 0);
+	CHECK(uf_agent_lost());
+	/* no address, or the one it has: nothing to try */
+	uf_agent_try(none);
+	uf_agent_try(CTRL);
+	CHECK(uf_agent_lost());
+	/* nobody at the address */
+	uf_agent_try(wrong);
+	CHECK(!uf_agent_lost());
+	CHECK(run_until_busy(2));
+	CHECK(!memcmp(fk_tcp_ip, wrong, 4));
+	CHECK(fk_disc_requests > 0);	/* lost: discovery packets go out */
+	uf_agent_done(UF_XR_ABORT);
+	CHECK(!memcmp(uf_state.ctrl_ip, CTRL, 4));
+	CHECK(uf_agent_lost());
+	/* somebody without the key */
+	uf_agent_try(wrong);
+	CHECK(run_until_busy(2));
+	respond("{\"_type\":\"noop\",\"interval\":10}", 0);
+	CHECK(!memcmp(uf_state.ctrl_ip, CTRL, 4));
+	CHECK(uf_agent_lost());
+	uf_agent_try(wrong);
+	CHECK(run_until_busy(2));
+	respond_status(200);
+	CHECK(!memcmp(uf_state.ctrl_ip, CTRL, 4));
+	CHECK(uf_agent_lost());
+	/* the controller */
+	uf_agent_try(moved);
+	CHECK(run_until_busy(2));
+	CHECK(!memcmp(fk_tcp_ip, moved, 4));
+	respond("{\"_type\":\"noop\",\"interval\":10}", 2);
+	CHECK(!memcmp(uf_state.ctrl_ip, moved, 4));
+	CHECK(!uf_agent_lost());
+	CHECK_EQ(uf_agent.lost, 0);
+	CHECK(uf_self.adopted);
+	fk_disc_requests = 0;
+	boot();		/* the new address is in the flash */
+	uf_agent.discovery = 0;
+	CHECK(run_until_busy(5));
+	CHECK(!memcmp(fk_tcp_ip, moved, 4));
+	CHECK_EQ(fk_disc_requests, 0);
+	respond("{\"_type\":\"noop\",\"interval\":10}", 2);
+	/* back, for the tests that follow */
+	CHECK(uf_agent_ctrl(CTRL, 8080));
+	uf_agent.discovery = 1;
+}
+
 static void forget(void)
 {
 	uint8_t epoch[8];
@@ -1557,6 +1648,8 @@ void test_agent(void)
 	short_record_kept();
 #endif
 	firmware_upgrade();
+	controller_moved();
+	controller_lost();
 	forget();
 	backoff();
 	store_faults();

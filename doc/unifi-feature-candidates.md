@@ -177,19 +177,20 @@ These functions exist. They are not fully tested on hardware.
 
 | Function | State | Test |
 |---|---|---|
-| Return to the earlier configuration | Simulator only | On the switch. Send a configuration that cuts off the controller, for example a static address in another network. The switch must come back after 150 s. |
-| Static address, gateway and name servers | Simulator only | On the switch. The mildest test sets the current address as the static address. |
+| Return to the earlier configuration | Tested on the switch in 1.7.1 | Done. `unifi uplink 3` moved the protection from the port of the controller. Then UniFi disabled that port. |
+| Static address, gateway and name servers | Tested on the switch with its current address | A static address in a different network is the same test as the return to the earlier configuration. |
 | Management VLAN | Simulator only | Needs a second VLAN in which the switch can connect to the controller. |
-| The second PoE image, for an RTL8238B | Build only | Needs a switch with an RTL8238B, for example a keepLiNK KP-9000-9XHPML-X with the PoE board StandardPOE8-V1.0. The last line of `poe show` must give `image 21164 bytes loaded`. |
-| The builds for the keepLiNK KP-9000-9XHPML-X | Build only | Needs that switch. Examine the adoption, the sequence of the ports and the PoE commands for each port. |
-| BPDU guard and edge port | Simulator only | Free port. A second switch that sends spanning tree messages shows the guard. |
-| Restart from UniFi | Simulator only | On the switch. The access points lose power for the restart. Thus do the test when a short outage is acceptable. |
-| Controller address from DHCP option 43 | Simulator only | Needs equipment. The equipment is a DHCP server where option 43 can be set, on a separate network. |
-| Spanning tree: STP, off, priority, off for one port | Simulator only | Free ports. Do not change the spanning tree mode of the live network without warning. |
-| Port isolation, egress rate limit, storm control | The setting is applied. No traffic was measured. | Free ports with two computers. |
-| Fixed speed and duplex | The setting is applied. No device was connected. | Free port with a computer. |
+| The second PoE image, for an RTL8238B | Tested on 4 Dec 2026, with 1.8.0 on a keepLiNK KP-9000-9XHPML-X: `0xe8=0x01, image 21164 bytes loaded`. Before that: build only. | Needs a switch with an RTL8238B, for example a keepLiNK KP-9000-9XHPML-X with the PoE board StandardPOE8-V1.0. The last line of `poe show` must give `image 21164 bytes loaded`. |
+| The builds for the keepLiNK KP-9000-9XHPML-X | The V1.1 board: tested on 4 Dec 2026 (adoption, PoE, power cycle of port 5, topology). The V1.2 board: build only. Still to do: PoE ports 1 to 4. | Needs that switch. Examine the adoption, the sequence of the ports and the PoE commands for each port. |
+| BPDU guard and edge port | The setting is applied: the flags `STP_PF_ADMEDGE` and `STP_PF_BPDUGUARD` were correct on the switch. | Free port. A second switch that sends spanning tree messages shows the guard. |
+| Restart from UniFi | Tested on the switch | Done. The access points on the PoE ports lose power for the restart. |
+| Controller address from DHCP option 43 | Tested on the switch: the gateway of the network gave the option (`dhcpd_unifi_controller` of the network), and the adopted switch found its controller with it. | The adoption of a new switch through the option. This needs a switch that is not adopted. |
+| Spanning tree: STP, off, priority | Simulator only | Free ports. Do not change the spanning tree mode of the live network without warning. The switch is the root bridge there. |
+| Spanning tree off for one port | The setting is applied: the flag `STP_PF_ENABLED` was cleared on the switch. While spanning tree is off for a port, the controller does not send the edge and BPDU guard settings of that port, and the switch keeps the last values. | A second switch. |
+| Port isolation, egress rate limit, storm control | Tested on the switch with traffic. Storm control: broadcast only. | Storm control for multicast and unknown unicast. |
+| Fixed speed and duplex | Tested on the switch with a computer, 100 Mbit/s full duplex. | 10 Mbit/s and half duplex. |
 | SFP+ port | The switch finds a module and reads its data. No link was made. | Needs equipment. The equipment is a second module and a fibre. |
-| Module data in UniFi | Simulator only | On the switch, with a module in the SFP+ port. Without a link, open the address of the "SFP" tab directly: `/manage/default/ports/sfp`. |
+| Module data in UniFi | Tested on the switch in 1.7.1. The "SFP" tab was seen with the simulated switch only. | A link on the SFP+ port shows the tab. |
 
 ## Work that makes other boards possible
 

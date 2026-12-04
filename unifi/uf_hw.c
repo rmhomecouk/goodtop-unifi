@@ -1439,6 +1439,90 @@ static uint8_t dhcp_ctrl(void)
 	       && (uf_dhcp_ctrl[0] | uf_dhcp_ctrl[1] | uf_dhcp_ctrl[2] | uf_dhcp_ctrl[3]);
 }
 
+/*
+ * An adopted switch that lost its controller looks for it. The controller
+ * moves a UniFi device with SSH, which this firmware does not have. Each
+ * round tries these addresses, one inform each:
+ *   0  who tried SSH on this switch meanwhile (the controller does, when it
+ *      hears the discovery packets of a device that does not inform)
+ *   1  DHCP option 43 of the lease
+ *   2  the name "unifi"
+ *   3  the address of a "unifi controller" line
+ *   4  the default gateway
+ * The agent keeps an address only after an authenticated answer.
+ */
+#define FIND_STEPS	5
+#define FIND_PAUSE	60	/* seconds between rounds */
+#define NTP_PHASE_IDLE	0	/* NTP_IDLE of ntp.c: NTP does not wait for the DNS client */
+
+__xdata uint8_t uf_find_on;
+__xdata uint8_t uf_ssh_ip[4];
+static __xdata uint8_t find_step, find_dns, find_ip[4], find_ssh[4];
+static __xdata uint32_t find_next;
+
+static void find_ctrl(void)
+{
+	if (uf_agent.lost < UF_LOST_TRIES || !(uf_state.flags & UF_SF_ADOPTED)) {
+		if (uf_find_on) {
+			uf_find_on = 0;
+			find_step = 0;
+			find_dns = 0;
+			memset(uf_ssh_ip, 0, 4);
+			memset(find_ssh, 0, 4);
+		}
+		return;
+	}
+	uf_find_on = 1;
+	/* a new address tried SSH: do not wait for the next round */
+	if (memcmp(find_ssh, uf_ssh_ip, 4)) {
+		memcpy(find_ssh, uf_ssh_ip, 4);
+		find_step = 0;
+		find_dns = 0;
+		find_next = uh_uptime();
+	}
+	if (!uf_agent_lost() || (int32_t)(uh_uptime() - find_next) < 0)
+		return;
+	memset(find_ip, 0, 4);
+	switch (find_step) {
+	case 0:
+		memcpy(find_ip, uf_ssh_ip, 4);
+		break;
+	case 1:
+		if (dhcp_ctrl())
+			memcpy(find_ip, uf_dhcp_ctrl, 4);
+		break;
+	case 2:
+		if (dns_state.status == DNS_PENDING)
+			return;
+		if (!find_dns) {
+			if (ntp_state.phase != NTP_PHASE_IDLE)
+				return;
+			strcpy(dns_state.name, "unifi");
+			dns_state.verbose = 0;
+			dns_lookup();
+			find_dns = 1;
+			return;
+		}
+		find_dns = 0;
+		/* another lookup can have come between: then the name is not ours */
+		if (dns_state.status == DNS_DONE && !strcmp(dns_state.name, "unifi"))
+			memcpy(find_ip, dns_state.addr, 4);
+		break;
+	case 3:
+		if (!ctrl_auto)
+			memcpy(find_ip, ctrl_ip, 4);
+		break;
+	default:
+		memcpy(find_ip, (__xdata void *)uip_draddr, 4);
+		break;
+	}
+	if (++find_step >= FIND_STEPS) {
+		find_step = 0;
+		find_next = uh_uptime() + FIND_PAUSE;
+	}
+	uf_agent_try(find_ip);
+}
+
 void uf_glue_poll(void) __banked
 {
 	__xdata uint16_t t0;
@@ -1454,6 +1538,7 @@ void uf_glue_poll(void) __banked
 			memcpy(uf_state.ctrl_ip, (__xdata void *)uip_draddr, 4);
 		uf_state.ctrl_port = 8080;
 	}
+	find_ctrl();
 	t0 = ticks16();
 	uf_agent_poll();
 	t0 = ticks16() - t0;
@@ -1576,6 +1661,12 @@ static void status(void)
 	print_string(uf_agent.trial ? "yes" : "no");
 	print_string(", went back to the earlier config: ");
 	itoa(uf_agent.n_rollback);
+	print_string("\n Controller lost: ");
+	print_string(uf_find_on ? "yes, SSH tried from " : "no");
+	if (uf_find_on)
+		print_ip4(uf_ssh_ip);
+	print_string(", found at another address: ");
+	itoa(uf_agent.n_found);
 	print_string("\n Config error: ");
 	itoa(uf_agent.last_cfg_err);
 	print_string(" apply error: ");
@@ -1683,10 +1774,11 @@ void uf_cli(void) __banked
 		memcpy(ctrl_ip, ip, 4);
 		ctrl_port = v;
 		ctrl_auto = 0;
-		if (g_started && !(uf_state.flags & UF_SF_ADOPTED)) {
-			memcpy(uf_state.ctrl_ip, ip, 4);
-			uf_state.ctrl_port = v;
-		}
+		/* In the startup configuration the agent has not started, and an
+		 * adopted switch then keeps the controller that adopted it. Given
+		 * later, the command also moves an adopted switch. */
+		if (g_started && !uf_agent_ctrl(ip, v))
+			print_string("The address could not be stored\n");
 		cli_start();
 	} else if (word_is(1, "on")) {
 		cfg_off = 0;

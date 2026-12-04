@@ -57,6 +57,9 @@ static UF_X uint16_t a_n;
 static UF_X uint32_t a_now;
 static UF_X uint8_t * UF_X a_p;		/* response plaintext */
 static UF_X uint8_t a_auth;		/* response GCM tag verified */
+static UF_X uint8_t a_heard;		/* this inform got an authenticated answer */
+static UF_X uint8_t a_trying;		/* this inform goes to an address from uf_agent_try */
+static UF_X uint8_t a_home[4];		/* the address to go back to */
 
 static UF_C const char build_version[] = UNIFI_VERSION;
 
@@ -248,6 +251,7 @@ static void start_inform(void)
 		schedule(60);
 		return;
 	}
+	a_heard = 0;
 	a_mode = mode_now();
 	if (a_mode == MODE_GCM && !uf_agent.epoch_ok && !new_epoch()) {
 		schedule(30);
@@ -360,14 +364,47 @@ void uf_agent_poll(void) UF_BANKED
 		start_download();
 		return;
 	}
-	if (uf_agent.discovery && !adopted() && (int32_t)(a_now - uf_agent.next_disc) >= 0) {
+	/* A device that lost its controller sends them too: a controller with a
+	 * new address then tries SSH, and the glue learns the address from that */
+	if (((uf_agent.discovery && !adopted()) || uf_agent.lost >= UF_LOST_TRIES)
+	    && (int32_t)(a_now - uf_agent.next_disc) >= 0) {
 		uf_self.uptime = a_now;
-		uf_self.adopted = 0;
+		uf_self.adopted = adopted();
 		uh_udp_discovery();
 		uf_agent.next_disc = a_now + DISC_INTERVAL;
 	}
 	if ((int32_t)(a_now - uf_agent.next_inform) >= 0)
 		start_inform();
+}
+
+uint8_t uf_agent_ctrl(UF_X const uint8_t * UF_X ip, UF_X uint16_t port) UF_BANKED
+{
+	a_trying = 0;
+	uf_agent.lost = 0;
+	uf_memcpy(uf_state.ctrl_ip, ip, 4);
+	uf_state.ctrl_port = port;
+	/* Not adopted: the glue gives the address again at each start. On trial:
+	 * the end of the trial stores the state, with this address. */
+	if (!adopted() || uf_agent.trial)
+		return 1;
+	uh_log("unifi: controller address set by the operator, port ", port);
+	return uf_store_commit();
+}
+
+uint8_t uf_agent_lost(void) UF_BANKED
+{
+	return adopted() && !uf_agent.trial && !a_trying && uf_agent.phase == UF_AP_IDLE
+	       && uf_agent.lost >= UF_LOST_TRIES;
+}
+
+void uf_agent_try(UF_X const uint8_t * UF_X ip) UF_BANKED
+{
+	if (!uf_agent_lost() || !(ip[0] | ip[1] | ip[2] | ip[3]) || uf_memeq_ct(ip, uf_state.ctrl_ip, 4))
+		return;
+	uf_memcpy(a_home, uf_state.ctrl_ip, 4);
+	uf_memcpy(uf_state.ctrl_ip, ip, 4);
+	a_trying = 1;
+	uf_agent.next_inform = uh_uptime();
 }
 
 uint8_t uf_agent_forget(void) UF_BANKED
@@ -684,6 +721,8 @@ static void handle_response(void)
 		return;
 	}
 	a_auth = (uf_tnbu_flags & UF_TNBU_GCM) != 0;
+	if (a_auth)
+		a_heard = 1;
 	a_p = uf_rx + UF_TNBU_HDR;
 	if (!uf_json_scan(a_p, a_n)) {
 		uh_log("unifi: malformed response JSON, bytes ", a_n);
@@ -723,6 +762,30 @@ static void handle_response(void)
 	}
 }
 
+/* After each inform: did the controller answer? */
+static void heard_or_lost(void)
+{
+	if (a_trying) {
+		a_trying = 0;
+		if (a_heard && adopted()) {
+			uf_agent.lost = 0;
+			uf_agent.n_found++;
+			/* on trial, the end of the trial stores the state */
+			uh_log("unifi: controller found at another address, stored: ",
+			       uf_agent.trial ? 1 : uf_store_commit());
+		} else {
+			uf_memcpy(uf_state.ctrl_ip, a_home, 4);
+		}
+		return;
+	}
+	if (a_heard || !adopted() || uf_agent.trial)
+		uf_agent.lost = 0;
+	else if (uf_agent.lost < 0xff)
+		uf_agent.lost++;
+}
+
+static void inform_done(UF_X uint8_t result);
+
 void uf_agent_done(UF_X uint8_t result) UF_BANKED
 {
 	if (uf_agent.phase != UF_AP_BUSY)
@@ -734,6 +797,12 @@ void uf_agent_done(UF_X uint8_t result) UF_BANKED
 		download_done(result);
 		return;
 	}
+	inform_done(result);
+	heard_or_lost();
+}
+
+static void inform_done(UF_X uint8_t result)
+{
 	if (result != UF_XR_OK || uf_resp.state != UF_RS_DONE) {
 		failed();
 		return;

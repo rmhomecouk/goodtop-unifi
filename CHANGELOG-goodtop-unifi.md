@@ -7,6 +7,42 @@ The rules are in "Versions" in [README.md](README.md). The versions up to 1.5.1 
 afterwards, from the commits. The images built from those commits all report 1.0.0, with the
 commit after it.
 
+## 1.8.1 - 2026-12-04
+
+- In the web interface, a port that supplies PoE power has a small lightning symbol in the accent
+  colour. The symbol was a red dot. The `PoE ... W` label in the traffic table has the same colour.
+  Red is the colour for errors, thus the red dot looked like a fault.
+
+## 1.8.0 - 2026-12-03
+
+- An adopted switch that lost its controller looks for it. After 4 status messages without an
+  authenticated answer, the switch sends the discovery packets and tries these addresses: the
+  address that tried SSH on the switch, DHCP option 43, the name `unifi`, the address of a
+  `unifi controller` line and the default gateway. The switch stores an address only when the
+  answer has the key of the adoption.
+- `unifi status` has the line `Controller lost`.
+- On the GT-AFGW-SWTG218ANS, the switch got an address without a controller. After 3 minutes, it
+  started the search and connected to the controller again. In one test, it found the controller
+  through the name `unifi`. In a test image without that step, the controller tried SSH on the
+  switch, and the switch connected to that address. With the released image, this took 10 seconds
+  from the start of the search. DHCP option 43 and the gateway were not used in the tests.
+- The memory figures in the README are measured again. Code bank 5, with most of the agent, has
+  0.5 KB free.
+
+## 1.7.1 - 2026-12-03
+
+- `unifi controller <address>` in the console now also moves an adopted switch to that address. The
+  switch keeps its adoption and stores the address. Before, an adopted switch stayed disconnected
+  when the controller got a new address. A line in the startup configuration operates as before.
+- This version was run on the GT-AFGW-SWTG218ANS, installed with the web interface. These functions
+  were correct on the switch: the start with the changes from RTLPlayground, PoE, the move to the
+  new address of the controller, the data of the SFP+ module in the controller, and the refusal of
+  a setting that disables the protected port.
+- The return to the earlier configuration was tested on the switch for the first time. UniFi
+  disabled the port of the controller. After 150 seconds, the switch enabled the port again. The
+  controller sent the setting again, and the switch went back again. Then the switch refused that
+  configuration (config error 12).
+
 ## 1.7.0 - 2026-12-03
 
 - The agent reports the module in the SFP+ port to UniFi: vendor, part number, serial number and

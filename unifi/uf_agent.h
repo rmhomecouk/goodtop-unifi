@@ -59,6 +59,7 @@
  * UF_TRIAL_TRIES times is refused until it changes or the switch restarts.
  */
 #define UF_TRIAL_SECS	150
+#define UF_LOST_TRIES	4	/* informs without an answer before the device looks for its controller */
 #define UF_TRIAL_RETRY	15	/* longest wait between informs during the trial */
 #define UF_TRIAL_TRIES	2
 
@@ -93,6 +94,8 @@ struct uf_agent {
 	uint8_t last_apply_err;
 	uint16_t last_status;
 	uint8_t last_terr;
+	uint8_t lost;		/* informs in a row without an authenticated answer, adopted only */
+	uint8_t n_found;	/* times the controller was found at another address */
 };
 
 extern UF_X struct uf_agent uf_agent;
@@ -107,6 +110,20 @@ void uf_agent_poll(void) UF_BANKED;
  * exchange at UF_RS_DONE and UF_RS_ERROR */
 uint8_t uf_agent_rx(UF_X const uint8_t * UF_X p, UF_X uint16_t n) UF_BANKED;
 void uf_agent_done(UF_X uint8_t result) UF_BANKED;
+/* The operator gives the address of the controller (CLI). An adopted device
+ * keeps its key and informs there from now on: this is how it follows a
+ * controller that got another address. Returns 0 if the address did not get
+ * into the flash. */
+uint8_t uf_agent_ctrl(UF_X const uint8_t * UF_X ip, UF_X uint16_t port) UF_BANKED;
+/* 1 when an adopted device has lost its controller and is free to try an
+ * address: the glue then looks for one. While this state lasts, the device
+ * also sends the discovery packets. */
+uint8_t uf_agent_lost(void) UF_BANKED;
+/* The next inform goes to ip. An authenticated answer from there makes it the
+ * address of the controller, and it is stored. After anything else the device
+ * is back at the address that it had. Only the controller has the key, thus a
+ * wrong address cannot take the device. */
+void uf_agent_try(UF_X const uint8_t * UF_X ip) UF_BANKED;
 /* Clears the adoption locally (CLI) */
 uint8_t uf_agent_forget(void) UF_BANKED;
 /* The glue aborts the exchange when this returns 1 */

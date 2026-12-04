@@ -59,11 +59,14 @@ A function that is not available has one of these causes:
 | Automatic detection of the uplink port | 🟢 Tested |  |
 | Remote syslog server from UniFi | 🟢 Tested |  |
 | Time server and time zone from UniFi | 🟢 Tested |  |
-| Return to the earlier configuration when a new one cuts off the controller | 🔵 Simulator only |  |
-| Static address, gateway and name servers from UniFi | 🔵 Simulator only |  |
+| Return to the earlier configuration when a new one cuts off the controller | 🟢 Tested | UniFi disabled the port of the controller. After 150 seconds the switch went back. The second time it also went back, and then it refused that configuration. |
+| Refusal of a setting that disables the protected port | 🟢 Tested |  |
+| A new address of the controller for an adopted switch (`unifi controller`) | 🟢 Tested |  |
+| The adopted switch finds a controller that has a new address | 🟢 Tested | Three sources were each used in a test: the address that tried SSH, the name `unifi` and DHCP option 43. The gateway was not used. |
+| Static address, gateway and name servers from UniFi | 🟢 Tested | The static address was the address that the switch had. Then DHCP again. |
 | Management network (management VLAN) from UniFi | 🔵 Simulator only |  |
 | Firmware update from UniFi (custom upgrade with a URL) | 🟢 Tested |  |
-| Controller address from DHCP option 43 | 🔵 Simulator only | The test on the switch needs a DHCP server with option 43. |
+| Controller address from DHCP option 43 | 🟢 Tested | A UniFi gateway gave the option. The adopted switch used it to find its controller. The adoption of a new switch through the option was tested with the simulated switch only. |
 | Device login from the site settings of UniFi | 🔴 Not available | The firmware function is missing. The web password of the switch is a different password. |
 
 ### Ports and VLANs
@@ -74,11 +77,11 @@ A function that is not available has one of these causes:
 | Port enable and disable from the controller | 🟢 Tested |  |
 | VLANs from the controller | 🟢 Tested |  |
 | Jumbo frames from the global switch settings | 🟢 Tested |  |
-| Fixed speed and duplex for a port (10, 100 or 1000 Mbit/s) | 🟡 Setting tested | No device was connected. |
+| Fixed speed and duplex for a port (10, 100 or 1000 Mbit/s) | 🟢 Tested | 100 Mbit/s full duplex with a computer: the link had 100 Mbit/s, the data rate was 82 Mbit/s, no packet was lost. 10 Mbit/s was not tested. |
 | Port mirroring | 🟡 Setting tested | No traffic was measured. |
-| Port isolation | 🟡 Setting tested | No traffic was measured. |
-| Egress rate limit for a port | 🟡 Setting tested | No traffic was measured. |
-| Storm control for a port | 🟡 Setting tested | No traffic was measured. |
+| Port isolation | 🟢 Tested | Two isolated ports: no traffic between them. Traffic to the other ports continued. |
+| Egress rate limit for a port | 🟢 Tested | With a limit of 4000 kbit/s, the data rate went from 230 Mbit/s to 3.8 Mbit/s. |
+| Storm control for a port | 🟢 Tested | Broadcast only. With a limit of 100 packets each second, the switch sent on 520 of 8000 broadcast packets in 4 seconds. Without the limit, it sent on all. |
 | SFP+ port with a module | ⚪ No equipment | The switch finds a module and reads its data. A link needs a second module and a fibre. |
 | Flow control | 🔴 Not available | The firmware function is missing. |
 | Link aggregation | 🔴 Not available | There is no equipment for the test. The switch accepts the setting. The ports stay separate. |
@@ -91,8 +94,9 @@ A function that is not available has one of these causes:
 | Function | State | Note |
 |---|---|---|
 | RSTP on | 🟢 Tested |  |
-| STP, spanning tree off, priority, and off for one port | 🔵 Simulator only |  |
-| BPDU guard and edge port for a port | 🔵 Simulator only |  |
+| Spanning tree off for one port | 🟡 Setting tested | The port flag in the switch was correct. No second switch was connected. |
+| STP, spanning tree off, and priority for the switch | 🔵 Simulator only | The switch is the root bridge of the network. Thus this was not changed on the network. |
+| BPDU guard and edge port for a port | 🟡 Setting tested | The port flags in the switch were correct. No second switch was connected. |
 | Root guard | 🔴 Not available | UniFi does not support it. The console of the switch has root guard. |
 | Loop detection | 🔴 Not available | The firmware function is missing. |
 
@@ -107,7 +111,7 @@ A function that is not available has one of these causes:
 | PoE power and budget in the UniFi statistics | 🟢 Tested |  |
 | PoE page in the web interface of the switch | 🟢 Tested |  |
 | Selection of the image that the PoE controller wants | 🟢 Tested | The switch has an RTL8238C. It gets the image of 8028 bytes. |
-| The second image, for an RTL8238B | ⚪ No equipment | On the switch, the firmware finds this image in the flash memory and its checksum is correct. No RTL8238B was available to receive it. |
+| The second image, for an RTL8238B | 🟢 Tested | Tested on a keepLiNK KP-9000-9XHPML-X with version 1.8.0. The PoE controller accepted the image of 21164 bytes and supplied power. |
 | A PoE change in the console or on the PoE page shows in UniFi | 🔴 Not available | UniFi does not support it. UniFi shows its own setting. |
 
 ### Data that UniFi shows
@@ -123,7 +127,7 @@ A function that is not available has one of these causes:
 | Temperature | 🟢 Tested |  |
 | Overheating flag (chip at 100 °C or more) | 🟢 Tested | The flag arrives. It was not tested at 100 °C. |
 | Counters for dropped packets | 🔴 Not available | The chip counter is not identified. UniFi shows 0. |
-| Data of the SFP+ module: vendor, part number, serial number, standard | 🔵 Simulator only | UniFi shows the data on the "SFP" tab of its Ports page. UniFi shows this tab only when an SFP+ port has a link. On the switch, the firmware read a D-Link DEM-311GT correctly. |
+| Data of the SFP+ module: vendor, part number, serial number, standard | 🟢 Tested | The data of a D-Link DEM-311GT came to the controller. UniFi shows the data on the "SFP" tab of its Ports page. UniFi shows this tab only when an SFP+ port has a link. The tab was seen with the simulated switch only. |
 | Temperature and optical power of the SFP+ module | 🔴 Not available | The agent does not send them. The module for the test does not measure them. |
 | Events and alerts in the UniFi log | 🔴 Not available | The cause of a log entry in UniFi is not known. |
 
@@ -132,7 +136,7 @@ A function that is not available has one of these causes:
 | Function | State | Note |
 |---|---|---|
 | Locate (the LEDs flash) | 🟢 Tested |  |
-| Restart | 🔵 Simulator only |  |
+| Restart | 🟢 Tested | The switch was back after 100 seconds, adopted, with the same configuration and the stored address of the controller. The PoE ports have no power during the restart. |
 | Cable test | 🔴 Not available | UniFi does not support it. `port <n> cabletest` in the console of the switch operates. |
 
 ## The hardware
@@ -317,7 +321,10 @@ The controller can set PoE to off for each port.
 
 The firmware can be built for the keepLiNK KP-9000-9XHPML-X, with the board 2M-PCB51-ML-V1.1 or
 2M-PCB51-ML-V1.2. This switch has 8 PoE ports and 1 SFP+ port, as the GT-AFGW-SWTG218ANS.
-This build was not run on a switch. Only the build was tested.
+Version 1.8.0 was run on a switch with the board 2M-PCB51-ML-V1.1 and an RTL8238B.
+The adoption, the PoE power, the PoE power cycle from UniFi and the UniFi topology operated.
+The PoE data was on the correct ports for ports 5 to 8. Ports 1 to 4 were not examined.
+The build for the board 2M-PCB51-ML-V1.2 was not run on a switch.
 
 | Board | `MACHINE` |
 |---|---|
@@ -336,7 +343,9 @@ The switch has a small PoE board. There are two types of this board:
 | StandardPOE8-V1.0 | RTL8238B | 21164 bytes |
 
 The last line of the command `poe show` gives the selection, for example
-`Chip: type 0x39, 0xe8=0x01, image 21164 bytes loaded, second image in flash ok`.
+`Chip: type 0x3a, 0xe8=0x01, image 21164 bytes loaded, second image in flash ok`.
+The value of `0xe8` gives the selection: 2 is the image of 8028 bytes, and a different value is the
+image of 21164 bytes. The type is `0x3a` on the two PoE controllers.
 `poe show` does not change the PoE power. Thus you can use it through an access point that the
 switch supplies with power. `poe load` stops the PoE power for a short time, and then you do not get its answer.
 
@@ -479,7 +488,7 @@ Add these lines in **System > Startup configuration**. Save the configuration. T
 
 | Line | Function |
 |---|---|
-| `unifi controller 192.168.1.10` | Sets the address of the controller. |
+| `unifi controller 192.168.1.10` | Sets the address of the controller. In the console, the command also moves an adopted switch to this address. |
 | `unifi off` | Stops the UniFi agent. The switch operates as a standard switch. |
 | `unifi uplink 3` | Sets port 3 as the uplink port and as the protected port. |
 | `passwd ...` | Sets the password of the web interface. |
@@ -511,6 +520,33 @@ The switch uses the address in this sequence:
 3. The address of the default gateway.
 
 After the adoption, the switch always uses the controller that adopted it.
+A `unifi controller` line in the startup configuration does not change this.
+
+### A controller with a new address
+
+UniFi devices get a new address of the controller from the controller through SSH. This firmware
+has no SSH. Thus the adopted switch looks for the controller itself.
+
+The search starts when 4 status messages in sequence got no answer with the key of the adoption.
+Then the switch sends the UniFi discovery packets, and it tries these addresses in this sequence:
+
+1. The address that tried to connect to port 22 (SSH) of the switch during the search. A
+   controller does this when it hears a device that does not report. The switch refuses the
+   connection. It only reads the address.
+2. The address from DHCP option 43.
+3. The address of the name `unifi` from the name server.
+4. The address from a `unifi controller` line.
+5. The address of the default gateway.
+
+The switch sends one status message to each address. It does the sequence again after 60 seconds,
+or immediately when a new address tries SSH.
+The switch stores an address only when the answer has the key of the adoption. Only the
+controller has this key. After each other result, the switch uses its earlier address again.
+
+`unifi status` shows the state of the search in the line `Controller lost`.
+
+You can also enter `unifi controller <new address>` in the console. The switch keeps its adoption
+and its configuration, and it stores the new address.
 
 The switch refuses a setting from the controller that disables the protected port.
 The switch also refuses a setting that removes the default network from the protected port.
@@ -579,7 +615,7 @@ The flash memory has 2 MB. The firmware image is the first 512 KB of it.
 | Address | Size | Contents | In use |
 |---|---|---|---|
 | `0x000000` | 16 KB | Code that is always in the address space | 12 KB |
-| `0x004000` | 5 × 48 KB | Code banks 1 to 5. The 8051 has a 64 KB address space. One bank at a time is in this space. | 203 KB |
+| `0x004000` | 5 × 48 KB | Code banks 1 to 5. The 8051 has a 64 KB address space. One bank at a time is in this space. | 207 KB |
 | `0x040000` | 164 KB | The files of the web interface, compressed | 64 KB |
 | `0x069000` | 24 KB | The image for the RTL8238B PoE controller | 21 KB |
 | `0x06F000` | 4 KB | The startup configuration from the build | |
@@ -588,23 +624,24 @@ The flash memory has 2 MB. The firmware image is the first 512 KB of it.
 | `0x080000` | 512 KB | A new image waits here during a firmware update. The switch copies it to the start at the next restart. | |
 | `0x100000` | 1 MB | The firmware does not use this area, with two exceptions. The UniFi agent keeps its adoption data and the last configuration in two sectors of 4 KB at `0x180000` and `0x181000`. The top of the memory holds data from the manufacturer, with the MAC address at `0x1FC000`. | |
 
-Thus the code can have 256 KB. It has 215 KB. The free 41 KB are in six parts. The first
-area has 4 KB free. Each code bank has between 3 KB and 12 KB free.
+Thus the code can have 256 KB. It has 220 KB. The free 36 KB are in six parts. The first
+area has 4 KB free. Code banks 1 to 4 have between 6 KB and 10 KB free. Code bank 5 has 0.5 KB
+free. It contains most of the UniFi agent.
 
 ### Code and RAM
 
 | | RTLPlayground | This firmware without the UniFi agent | This firmware |
 |---|---|---|---|
-| Code | 140 KB | 156 KB | 215 KB |
-| External RAM, of 48 KB | 16.4 KB | 17.3 KB | 38.0 KB |
-| Internal RAM, of the 128 bytes with direct access | 111 bytes | 116 bytes | 121 bytes |
-| Bytes for the stack | 145 | 140 | 135 |
+| Code | 142 KB | 158 KB | 220 KB |
+| External RAM, of 48 KB | 16.4 KB | 17.3 KB | 38.4 KB |
+| Internal RAM, of the 128 bytes with direct access | 108 bytes | 114 bytes | 119 bytes |
+| Bytes for the stack | 148 | 142 | 137 |
 
-The UniFi agent uses 59 KB of code, 20.7 KB of external RAM and 5 bytes of internal RAM. The PoE
+The UniFi agent uses 61 KB of code, 21.0 KB of external RAM and 5 bytes of internal RAM. The PoE
 driver with the image for the PoE controller, and the other additions, also use memory. They use
-16 KB of code, 0.9 KB of external RAM and 5 bytes of internal RAM.
+16 KB of code, 1.0 KB of external RAM and 6 bytes of internal RAM.
 
-The internal RAM is the limit. It has 7 bytes free. The agent keeps its variables in external RAM. Its
+The internal RAM is the limit. It has 9 bytes free. The agent keeps its variables in external RAM. Its
 5 bytes are flags and temporary values that the compiler puts in internal RAM. When a function is
 too complex, the compiler puts more temporary values there. The agent has no such function now.
 

@@ -8,7 +8,8 @@ now v1.7.0 `3a552db` ([integration record](integration-2026-12-03.md)), owner-fl
 `4e010a2` with [SFP+ readings and the `sfp` byte dump](sfp-readings-2026-12-03.md). DOTX is
 SW-MARCO. Adoption/profile state is not claimed; docs authorize no live changes.
 
-Upstream 1.8.1 is built but not installed: [2026-12-04 record](integration-2026-12-04.md).
+Both switches now run the upstream 1.8.1 merge (`42c8f98`), superseding the builds above:
+[2026-12-04 record](integration-2026-12-04.md).
 
 The [2026-12-02 integration record](integration-2026-12-02.md) covers upstream
 v1.6.0 and passing host regressions. Integration is now merged into

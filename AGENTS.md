@@ -18,7 +18,8 @@
 - Installed build is now upstream 1.7.0 merged (source `3a552db`, owner-flashed on both;
   SFP+ module seen in UniFi): see `doc/integration-2026-12-03.md`. SW-MARCO only was then
   flashed with `099b304` then `4e010a2` (SFP+ readings, `sfp` byte dump): see `doc/sfp-readings-2026-12-03.md`.
-- Upstream 1.8.1 is built (source `42c8f98`, not flashed): see `doc/integration-2026-12-04.md`.
+- Installed on both switches: upstream 1.8.1 merge (source `42c8f98`, owner-flashed 2026-12-04); this
+  supersedes the installed builds named below. See `doc/integration-2026-12-04.md`.
 - Code in `unifi/` must not call httpd-bank helpers (`itoa16_html`, `json_char_to_html`);
   host tests cannot catch it. See the addendum in `doc/deployment-2026-12-03.md`.
 - API token: a token is not a login (status endpoints; with `rw` also non-credential

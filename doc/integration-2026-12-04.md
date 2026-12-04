@@ -1,6 +1,6 @@
 # Upstream 1.8.1 integration and build — 2026-12-04
 
-**Built and host-tested only. Not flashed on either switch, not promoted or pushed.**
+**Built and host-tested only. Not flashed on either switch. Promoted to `custom/keeplink-dotx` and pushed.**
 
 - Custom base `0c380fd`, upstream `7918348` (five commits: 1.7.1, 1.8.0, docs, 1.8.1).
   Build source `42c8f9848dbfec3f8b6b7db834d59dd8f7d561ed` on `integration/goodtop-20261204`.

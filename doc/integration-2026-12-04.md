@@ -18,3 +18,6 @@
   749 free** (about 2150 before). Further agent features need care.
 - Bundle: sibling `output/goodtop-20261204-42c8f98/`.
 - Not checked: anything on hardware. Upstream's hardware results are from other models.
+- Saved adoption record: format unchanged (no store files changed; the new `lost`/`n_found`
+  fields are runtime state). 1.8.0 and 1.7.1 can now rewrite the stored controller address.
+- Our SFP+ changes are identical before and after the merge; older bundle checksums pass.
